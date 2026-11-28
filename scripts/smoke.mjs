@@ -63,6 +63,20 @@ const failures = [];
 // the test result meaningful instead of failing on an image.
 const TAKE_SHOTS = process.env.TASKMEET_SHOTS !== '0' && !process.env.CI;
 
+// Click through the DOM rather than through an element handle. `page.click()`
+// scrolls the element into view over the protocol first, and on a headless CI
+// runner that call has hung indefinitely on a fixed sidebar under a backdrop.
+async function tap(target, selector) {
+  const found = await target.evaluate(sel => {
+    const element = document.querySelector(sel);
+    if (!element) return false;
+    element.click();
+    return true;
+  }, selector);
+  if (!found) throw new Error(`nothing to click for ${selector}`);
+  await new Promise(resolve => setTimeout(resolve, 300));
+}
+
 async function shoot(target, file) {
   if (!TAKE_SHOTS) return;
   try {
@@ -149,8 +163,7 @@ try {
   check('search, calendar and pwa modules loaded', shell.search && shell.calendar && shell.pwa);
 
   // ---- search view
-  await page.click('.sidebar-link[data-view="Search"]');
-  await new Promise(resolve => setTimeout(resolve, 300));
+  await tap(page, '.sidebar-link[data-view="Search"]');
   await page.type('#vaultSearch', 'security review');
   await new Promise(resolve => setTimeout(resolve, 300));
   const search = await page.evaluate(() => ({
@@ -167,7 +180,7 @@ try {
   check('search spans decisions and follow-ups', ['decision', 'task'].every(type => search.types.includes(type)), search.types.join(','));
   check('the top hit is a title match', /security/i.test(search.firstTitle), search.firstTitle);
 
-  await page.click('#vaultSearch', { clickCount: 3 });
+  await page.evaluate(() => { const field = document.querySelector('#vaultSearch'); field.value = ''; });
   await page.type('#vaultSearch', 'type:task security');
   await new Promise(resolve => setTimeout(resolve, 300));
   const filtered = await page.evaluate(() => [...document.querySelectorAll('#searchResults .search-hit')].map(el => el.dataset.type));
@@ -213,8 +226,8 @@ try {
   check('Ctrl+K jumps to search and focuses the field', quickSearch.crumb === 'Search' && quickSearch.focused === 'vaultSearch', JSON.stringify(quickSearch));
 
   // ---- settings: calendar + offline
-  await page.click('.sidebar-link[data-view="Settings"]');
-  await new Promise(resolve => setTimeout(resolve, 350));
+  await tap(page, '.sidebar-link[data-view="Settings"]');
+  await new Promise(resolve => setTimeout(resolve, 100));
   const settings = await page.evaluate(() => ({
     calendar: Boolean(document.querySelector('#exportCalendar')),
     install: Boolean(document.querySelector('#installApp')),
@@ -317,8 +330,8 @@ try {
   await shoot(landing, path.join(DOCS, 'screenshot-landing.png'));
 
   // ---- screenshots
-  await page.click('.sidebar-link[data-view="Today"]');
-  await new Promise(resolve => setTimeout(resolve, 400));
+  await tap(page, '.sidebar-link[data-view="Today"]');
+  await new Promise(resolve => setTimeout(resolve, 200));
   await shoot(page, path.join(DOCS, 'screenshot.png'));
 
   const mobile = await browser.newPage();
