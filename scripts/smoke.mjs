@@ -57,6 +57,20 @@ const server = http.createServer((request, response) => {
 
 let passed = 0;
 const failures = [];
+
+// Screenshots are artefacts, not assertions: the committed images are what the
+// README shows. On a runner whose compositor cannot produce one, say so and keep
+// the test result meaningful instead of failing on an image.
+async function shoot(target, file) {
+  try {
+    await Promise.race([
+      target.screenshot({ path: file, captureBeyondViewport: false }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('screenshot timed out')), 20_000))
+    ]);
+  } catch (error) {
+    process.stdout.write(`  note screenshot skipped (${path.basename(file)}): ${error.message}\n`);
+  }
+}
 function check(name, condition, detail = '') {
   if (condition) { passed += 1; process.stdout.write(`  ok   ${name}\n`); }
   else { failures.push(name); process.stdout.write(`  FAIL ${name}${detail ? ` — ${detail}` : ''}\n`); }
@@ -293,12 +307,12 @@ try {
   const landingWeak = landingControls.filter(item => !(item.ratio >= 4.5));
   check('landing buttons keep a readable label', landingControls.length > 0 && landingWeak.length === 0,
     landingWeak.length ? landingWeak.map(item => `${item.label} ${item.ratio}:1`).join(', ') : 'no filled button found to measure');
-  await landing.screenshot({ path: path.join(DOCS, 'screenshot-landing.png'), fullPage: false });
+  await shoot(landing, path.join(DOCS, 'screenshot-landing.png'));
 
   // ---- screenshots
   await page.click('.sidebar-link[data-view="Today"]');
   await new Promise(resolve => setTimeout(resolve, 400));
-  await page.screenshot({ path: path.join(DOCS, 'screenshot.png'), fullPage: false });
+  await shoot(page, path.join(DOCS, 'screenshot.png'));
 
   const mobile = await browser.newPage();
   await mobile.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
@@ -309,7 +323,7 @@ try {
   check('mobile viewport renders without errors', mobileErrors.length === 0, mobileErrors.join(' | '));
   const overflow = await mobile.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   check('no horizontal overflow at 390px', overflow <= 1, `${overflow}px wider than the viewport`);
-  await mobile.screenshot({ path: path.join(DOCS, 'screenshot-mobile.png') });
+  await shoot(mobile, path.join(DOCS, 'screenshot-mobile.png'));
 } finally {
   await browser.close();
   server.close();
