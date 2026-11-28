@@ -215,6 +215,22 @@ try {
   }));
   check('Ctrl+2 opens the decision ledger as the sidebar claims', shortcut.crumb === 'Decisions' && shortcut.ledger, JSON.stringify(shortcut));
 
+  // ---- keyboard and ARIA on the ledger
+  const keyboardRow = await page.evaluate(() => {
+    const row = document.querySelector('.ledger-item');
+    if (!row) return { focused: false };
+    row.focus();
+    return { focused: document.activeElement === row, tabindex: row.getAttribute('tabindex'), role: row.getAttribute('role') };
+  });
+  await page.keyboard.press('Enter');
+  await new Promise(resolve => setTimeout(resolve, 300));
+  const rowOpened = await page.evaluate(() => !document.querySelector('#modal')?.classList.contains('hidden'));
+  check('a ledger row opens from the keyboard', keyboardRow.focused && rowOpened, JSON.stringify(keyboardRow));
+  const chainLink = await page.evaluate(() => Boolean(document.querySelector('#decisionSupersedes')));
+  check('a decision can name the one it replaces', chainLink);
+  await page.keyboard.press('Escape');
+  await new Promise(resolve => setTimeout(resolve, 250));
+
   await page.keyboard.down('Control');
   await page.keyboard.press('KeyK');
   await page.keyboard.up('Control');
@@ -237,6 +253,22 @@ try {
   const countUndone = await page.evaluate(() => document.querySelector('#taskCount')?.textContent || '');
   check('a removed task is gone', countRemoved !== countBefore, `${countBefore} → ${countRemoved}`);
   check('Ctrl+Z restores the removed task', countUndone === countBefore, `${countUndone} vs ${countBefore}`);
+
+  // ---- a due date can be added to a task that already exists
+  await tap(page, '.set-task-due');
+  await new Promise(resolve => setTimeout(resolve, 250));
+  const dueSheet = await page.evaluate(() => Boolean(document.querySelector('#taskDueEdit')));
+  const future = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 16);
+  await page.evaluate(value => { document.querySelector('#taskDueEdit').value = value; }, future);
+  await tap(page, '#saveTaskDue');
+  const dueShown = await page.evaluate(() => [...document.querySelectorAll('#taskList span')].some(node => /^Due ·/.test(node.textContent.trim())));
+  check('a due date can be set on an existing task', dueSheet && dueShown, `sheet ${dueSheet}, shown ${dueShown}`);
+
+  // ---- the action parser, in the page
+  const parsed = await page.evaluate(() => window.TaskMeetActionParse.parse('Maya will send the review by Friday', new Date(2026, 11, 1, 9, 0, 0)));
+  check('the action parser reads an owner and a due date', parsed.owner === 'Maya' && parsed.due.startsWith('2026-12-04'), JSON.stringify(parsed));
+  const vaultModule = await page.evaluate(() => Boolean(window.TaskMeetVault?.read));
+  check('the vault migration module is loaded', vaultModule);
 
   // ---- markdown export builder, in the page
   const markdown = await page.evaluate(() => {
@@ -288,6 +320,8 @@ try {
     storage: document.querySelector('#storageUsage')?.textContent?.trim() || ''
   }));
   check('settings offers Markdown export and print', settingsExtra.markdown && settingsExtra.print);
+  const announced = await page.evaluate(() => document.querySelector('.sidebar-link[aria-current="page"]')?.dataset.view || '');
+  check('the active view is announced with aria-current', announced === 'Settings', announced);
   check('settings reports storage usage', settingsExtra.storage.length > 0, settingsExtra.storage);
 
   const calendarText = await page.evaluate(() => window.TaskMeetICS.build({

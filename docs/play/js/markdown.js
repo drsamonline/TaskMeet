@@ -107,6 +107,8 @@
         confidence: meta.confidence || 'Confirmed',
         health: meta.health || 'On track',
         review_due: meta.reviewDue || '',
+        supersedes: meta.supersedes || '',
+        superseded_by: meta.supersededBy || '',
         exported: isoDay(new Date()),
         type: 'decision'
       }).trimEnd(),
@@ -119,6 +121,8 @@
       ''
     ];
     if (meta.alternatives) body.push('## Alternatives considered', '', meta.alternatives, '');
+    if (meta.supersedes) body.push(`Replaces **${meta.supersedes}**.`, '');
+    if (meta.supersededBy) body.push(`Replaced by **${meta.supersededBy}**.`, '');
     body.push('## Follow-through', '', ...taskLines(linkedTasks), '');
     if (sourceNote) {
       body.push('## Source note', '', `> ${String(sourceNote.text || '').replace(/\n+/g, '\n> ')}`, '');

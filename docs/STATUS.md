@@ -4,7 +4,7 @@ The pending page. Every row is a claim with the command that proves it. Run the 
 
 Repo: <https://github.com/drsamonline/TaskMeet> · App: `docs/play/` · Landing: `docs/index.html` · Release: [v1.0.0](https://github.com/drsamonline/TaskMeet/releases/tag/v1.0.0)
 
-_Updated: 29 November 2026 · release 1.1.0 · 60 tracked files_
+_Updated: 29 November 2026 · release 1.2.0 · 63 tracked files_
 
 ## 1. Done
 
@@ -40,6 +40,12 @@ _Updated: 29 November 2026 · release 1.1.0 · 60 tracked files_
 | 28 | Print stylesheet, thread prints as the document | smoke → `print hides the sidebar, dock and toast` | done |
 | 29 | Manifest shortcuts (`?action=`, `?view=`) | smoke → `?view=decisions opens the ledger`, `?action=capture opens the capture sheet` | done |
 | 30 | Decision thread exports as Markdown | `exportDecisionThread()` → `.md` | done |
+| 31 | Supersede chain both ways | smoke → `a decision can name the one it replaces` | done |
+| 32 | Owner + due date parsed from action lines | unit → 5 parsing assertions; smoke → `the action parser reads an owner and a due date` | done |
+| 33 | Editable due dates, overdue called out | smoke → `a due date can be set on an existing task` | done |
+| 34 | Cross-tab decision IDs and change notice | `nextDecisionId()` reads storage; `storage` listener | done |
+| 35 | Vault migration extracted and tested | unit → 6 `vault.read` assertions | done |
+| 36 | Focus on view change, `aria-current`, keyboard ledger rows | smoke → `the active view is announced with aria-current`, `a ledger row opens from the keyboard` | done |
 
 ## 2. Left — blocked on a human or a credential
 

@@ -124,7 +124,7 @@ test('service-worker precache matches the files on disk', () => {
   assert(missing.length === 0, `precached but absent: ${missing.join(', ')}`);
   // and the reverse: a JS/CSS file on disk that is never cached is invisible offline
   const onDisk = ['js/app.js', 'js/microgpt.js', 'js/pwa.js', 'js/search-index.js', 'js/ics.js',
-    'js/markdown.js', 'js/undo.js', 'js/theme-art.js', 'js/theme-experiences.js',
+    'js/markdown.js', 'js/undo.js', 'js/action-parse.js', 'js/vault.js', 'js/theme-art.js', 'js/theme-experiences.js',
     'css/tailwind.css', 'css/polish.css', 'css/print.css'];
   const uncached = onDisk.filter(file => !assets.includes(file));
   assert(uncached.length === 0, `not precached: ${uncached.join(', ')}`);
@@ -192,6 +192,8 @@ const Search = loadModule('search-index.js', 'TaskMeetSearch');
 const ICS = loadModule('ics.js', 'TaskMeetICS');
 const Markdown = loadModule('markdown.js', 'TaskMeetMarkdown');
 const Undo = loadModule('undo.js', 'TaskMeetUndo');
+const ActionParse = loadModule('action-parse.js', 'TaskMeetActionParse');
+const Vault = loadModule('vault.js', 'TaskMeetVault');
 
 const vault = {
   decisions: [
@@ -459,6 +461,99 @@ test('a capture that throws does not break the caller', () => {
   const history = Undo.create({ limit: 2, capture: () => { throw new Error('full disk'); }, restore: () => {} });
   assertEqual(history.snapshot('anything'), 0, 'a failed capture should leave the stack empty');
   assertEqual(history.undo(), null, 'undo after a failed capture should be a no-op');
+});
+
+/* ---- action-line parsing ---- */
+// A fixed "now" so the relative dates are checkable: Tuesday 1 December 2026.
+const NOW = new Date(2026, 11, 1, 9, 0, 0);
+
+test('owner comes from an explicit marker', () => {
+  assertEqual(ActionParse.parse('Send the review notes. Owner: Maya', NOW).owner, 'Maya', 'owner: marker');
+  assertEqual(ActionParse.parse('Share the deck — assigned to Priya Rao', NOW).owner, 'Priya Rao', 'assigned-to marker');
+  assertEqual(ActionParse.parse('Chase the invoice @finance', NOW).owner, 'finance', 'at-handle');
+});
+
+test('owner comes from the subject of "will"', () => {
+  assertEqual(ActionParse.parse('Maya will send the security review by Friday', NOW).owner, 'Maya', 'subject of will');
+  assertEqual(ActionParse.parse('send the notes', NOW).owner, '', 'no owner invented when none is stated');
+});
+
+test('a due date is read from a weekday, a relative word and an explicit date', () => {
+  const friday = ActionParse.parse('Maya will send the review by Friday', NOW);
+  assert(friday.due.startsWith('2026-12-04'), `expected Friday 4 Dec, got ${friday.due}`);
+  const tomorrow = ActionParse.parse('Confirm the cohort tomorrow', NOW);
+  assert(tomorrow.due.startsWith('2026-12-02'), `expected 2 Dec, got ${tomorrow.due}`);
+  const explicit = ActionParse.parse('File the report by 2026-12-15', NOW);
+  assert(explicit.due.startsWith('2026-12-15'), `expected 15 Dec, got ${explicit.due}`);
+});
+
+test('a named month rolls to next year when the day has passed', () => {
+  const parsed = ActionParse.parse('Renew the licence by 12 January', NOW);
+  assert(parsed.due.startsWith('2027-01-12'), `expected Jan 2027, got ${parsed.due}`);
+});
+
+test('no date is invented for a sentence without one', () => {
+  const parsed = ActionParse.parse('Review the support handoff draft', NOW);
+  assertEqual(parsed.due, '', 'a due date was invented');
+  assertEqual(parsed.dueLabel, '', 'a due label was invented');
+});
+
+test('a due date lands at 17:00 local on that day', () => {
+  const parsed = ActionParse.parse('Send it by Friday', NOW);
+  const date = new Date(parsed.due);
+  assertEqual(date.getHours(), 17, 'default hour');
+  assertEqual(date.getMinutes(), 0, 'default minute');
+});
+
+/* ---- vault migration ---- */
+function fakeStorage(entries) {
+  return {
+    getItem: key => (Object.prototype.hasOwnProperty.call(entries, key) ? entries[key] : null)
+  };
+}
+
+test('the new key wins when both exist', () => {
+  const storage = fakeStorage({
+    'taskmeet-vault-v1': JSON.stringify({ tasks: [{ id: 'new' }] }),
+    'daydoc-preview-v2': JSON.stringify({ tasks: [{ id: 'old' }] })
+  });
+  const read = Vault.read(storage, 'taskmeet-vault-v1', 'daydoc-preview-v2');
+  assertEqual(read.raw.tasks[0].id, 'new', 'the legacy vault won');
+  assertEqual(read.fromLegacy, false, 'a migration was reported when none happened');
+});
+
+test('the legacy vault is read when the new key is absent', () => {
+  const storage = fakeStorage({ 'daydoc-preview-v2': JSON.stringify({ decisions: [['DR-1', 'x', 'Accepted', 'today', 'sync', 'body', {}]] }) });
+  const read = Vault.read(storage, 'taskmeet-vault-v1', 'daydoc-preview-v2');
+  assertEqual(read.fromLegacy, true, 'the migration was not reported');
+  assertEqual(read.key, 'daydoc-preview-v2', 'wrong key reported');
+  assertEqual(read.raw.decisions.length, 1, 'the legacy vault was not read');
+});
+
+test('a half-written value is ignored rather than trusted', () => {
+  const storage = fakeStorage({
+    'taskmeet-vault-v1': '{"tasks": [',
+    'daydoc-preview-v2': JSON.stringify({ tasks: [{ id: 'old' }] })
+  });
+  const read = Vault.read(storage, 'taskmeet-vault-v1', 'daydoc-preview-v2');
+  assertEqual(read.raw.tasks[0].id, 'old', 'the unreadable new value was trusted');
+});
+
+test('an empty vault reads as empty, not as an error', () => {
+  const read = Vault.read(fakeStorage({}), 'taskmeet-vault-v1', 'daydoc-preview-v2');
+  assertEqual(read.raw, {}, 'empty storage produced data');
+  assertEqual(read.key, null, 'empty storage reported a key');
+});
+
+test('a storage object that throws does not take the app down', () => {
+  const hostile = { getItem: () => { throw new Error('blocked'); } };
+  const read = Vault.read(hostile, 'a', 'b');
+  assertEqual(read.raw, {}, 'a throwing storage produced data');
+});
+
+test('a value that is not an object is rejected', () => {
+  const storage = fakeStorage({ 'taskmeet-vault-v1': '[1,2,3]' });
+  assertEqual(Vault.read(storage, 'taskmeet-vault-v1', 'daydoc-preview-v2').raw, {}, 'an array was accepted as a vault');
 });
 
 /* ------------------------------------------------------------------ */

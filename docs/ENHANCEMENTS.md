@@ -46,7 +46,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 
 | ID | Enhancement | Why it matters | Effort | Risk | Priority | Status |
 |---|---|---|---|---|---|---|
-| D1 | Owner and due-date parsing from action lines ("Maya, by Friday") | Extraction finds the task but drops who and when | M | Med | P1 | open |
+| D1 | Owner and due-date parsing from action lines ("Maya, by Friday") | Extraction found the task but dropped who and when; shipped as `js/action-parse.js` in 1.2.0 | M | Med | P1 | done |
 | D2 | Confidence score per extracted decision with one-click reject | The lens proposes; the UI does not say how sure it is | S | Low | P1 | open |
 | D3 | Duplicate-decision detection against the existing ledger | The same decision gets logged twice from two meetings | M | Med | P2 | open |
 | D4 | Paste-from-clipboard button on the capture modal | Every capture starts with a manual select-all | S | Low | P1 | open |
@@ -58,10 +58,10 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 
 | ID | Enhancement | Why it matters | Effort | Risk | Priority | Status |
 |---|---|---|---|---|---|---|
-| E1 | Supersede chain view (DR-0015 → DR-0018, what replaced what) | The status field says "Superseded" but the successor is not linked | M | Med | P1 | open |
+| E1 | Supersede chain view (DR-0015 → DR-0018, what replaced what) | The status said "Superseded" without naming the successor | M | Med | P1 | done |
 | E2 | Overdue check-in badge on the Today view | A review date in the past is invisible until you open the entry | S | Low | P1 | open |
 | E3 | Export a decision thread as Markdown with its evidence inline | Current export was `.txt` and dropped attachment names | S | Low | P1 | done |
-| E4 | Decision ID allocation safe across two open tabs | `nextDecisionId()` reads in-memory state; two tabs can mint the same DR number | M | Med | P1 | open |
+| E4 | Decision ID allocation safe across two open tabs | `nextDecisionId()` read in-memory state only; two tabs could mint the same DR number | M | Med | P1 | done |
 | E5 | Reorder / sort the ledger (by status, owner, review date) | Newest-first only | S | Low | P2 | open |
 | E6 | Bulk actions (accept several proposals, archive superseded) | One at a time today | M | Med | P3 | open |
 
@@ -69,7 +69,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 
 | ID | Enhancement | Why it matters | Effort | Risk | Priority | Status |
 |---|---|---|---|---|---|---|
-| F1 | Structured due dates (date input) instead of a free-text `context` string | Calendar export cannot see "due Friday" | M | Med | P1 | open |
+| F1 | Editable due dates and an overdue state | The date input existed on creation only: no way to change it, and a passed date looked like any other | M | Med | P1 | done |
 | F2 | Owner field with a suggestions list from past entries | Owner is typed fresh every time | S | Low | P1 | open |
 | F3 | Drag to reorder the Today list; order persists | Order is insertion order | M | Med | P2 | open |
 | F4 | Recurring tasks (weekly review, monthly check-in) | The app's own cadence is weekly; nothing repeats | M | Med | P2 | open |
@@ -102,11 +102,11 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | ID | Enhancement | Why it matters | Effort | Risk | Priority | Status |
 |---|---|---|---|---|---|---|
 | I1 | Automated axe-core audit in the smoke test | Contrast is measured; structure, labels and roles are not | S | Low | P1 | open |
-| I2 | Focus moves to the view heading on navigation | Keyboard users land wherever focus was | S | Low | P1 | open |
-| I3 | `aria-current="page"` on the active sidebar link | The active state is visual only | S | Low | P1 | open |
+| I2 | Focus moves to the view heading on navigation | Keyboard users landed wherever focus was | S | Low | P1 | done |
+| I3 | `aria-current="page"` on the active sidebar link | The active state was visual only | S | Low | P1 | done |
 | I4 | Live-region announcement of search result counts | Screen readers get no feedback while typing | S | Low | P2 | open |
 | I5 | Respect `prefers-reduced-motion` on view transitions | `view-enter` animation ignores it | S | Low | P2 | open |
-| I6 | Full keyboard path through ledger rows (Enter to open) | Rows are `div`s with click handlers, not buttons | S | Low | P1 | open |
+| I6 | Full keyboard path through ledger rows (Enter to open) | Rows were `div`s with click handlers | S | Low | P1 | done |
 | I7 | 200% zoom and 320 px width re-check | Smallest tested width today is 390 px | S | Low | P2 | open |
 | I8 | Screen-reader pass on a real device | Nothing here can run VoiceOver/NVDA | — | — | P1 | blocked |
 
@@ -147,7 +147,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | ID | Enhancement | Why it matters | Effort | Risk | Priority | Status |
 |---|---|---|---|---|---|---|
 | M1 | Unit tests for `app.js` pure helpers (ID allocation, reminder scheduling, filters) | Only the two new modules are covered | M | Med | P1 | open |
-| M2 | Test the vault migration path (`daydoc-preview-v2` → `taskmeet-vault-v1`) | Migration is untested and it touches user data | S | Low | P1 | open |
+| M2 | Test the vault migration path (`daydoc-preview-v2` → `taskmeet-vault-v1`) | Migration was untested and touched user data; logic moved to `js/vault.js` and covered | S | Low | P1 | done |
 | M3 | Visual-regression baseline (percy-style or pixel diff of committed screenshots) | Screenshots are one-shot artefacts | M | Med | P3 | open |
 | M4 | Coverage report and a floor | No coverage number exists | S | Low | P2 | open |
 | M5 | Run the smoke suite on a real mobile emulation profile (Pixel + iPhone) | Only Chromium desktop + one 390 px viewport | S | Low | P2 | open |
@@ -194,6 +194,6 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | P3 | 24 |
 | **Total** | **98** |
 | Blocked on a human | 3 (I8 screen reader, O1 Pages, O2 repo metadata) |
-| Done | 8 (A0, A1, A2, A3, B6, E3, H3, N2) |
+| Done | 16 (A0, A1, A2, A3, B6, D1, E1, E3, E4, F1, H3, I2, I3, I6, M2, N2) |
 
 Counted from this file, not estimated: every row whose first cell matches `[A-P]<n>`. Re-run the count after editing.

@@ -1,5 +1,50 @@
 # Changelog
 
+## 1.2.0 — 29 November 2026
+
+Second batch: the ledger learns its history, follow-ups learn their owner and
+date, and the accessibility gaps the audit named are closed.
+
+### Added
+
+- **Supersede chain.** A decision can name the one it replaces. The older entry is
+  marked Superseded, points back at its successor, and both directions are shown in
+  the ledger row, in the entry, and in the Markdown export (`supersedes` /
+  `superseded_by` in front matter).
+- **Owner and due date read off the action line.** `js/action-parse.js` extracts
+  "Owner: Maya", "assigned to Priya Rao", "@finance", and the subject of "will";
+  due dates from weekdays, "tomorrow", "next week", "12 Dec" and ISO dates, at 17:00
+  local. Extracted follow-ups arrive with the owner and a reminder already set, and
+  the review list shows what will be applied before you approve it.
+- **Editable due dates.** Every follow-up has "Set a due date" / "Change due date";
+  clearing it removes the linked reminder too. Overdue items are called out in the
+  list instead of looking like any other date.
+- **Cross-tab safety.** Decision IDs are allocated against the freshest vault in
+  storage as well as the in-memory copy, so two tabs cannot mint the same `DR-`
+  number; a write from another tab raises a "changed in another tab" notice with a
+  reload action instead of merging silently.
+
+### Changed
+
+- The vault read is now `js/vault.js` — which key wins, and what counts as a vault —
+  instead of inline code that no test could reach.
+
+### Fixed
+
+- The ledger row showed a hard-coded "Alex Lee" as the owner of every decision; it
+  now shows the profile name.
+- `aria-current` was never set, so the active view was colour-only. It is set now,
+  and focus moves to the view heading on navigation.
+- Ledger rows were click-only `div`s; they are focusable, announced as buttons, and
+  open with Enter or Space.
+- `@handle` owners were never matched: `\b` before `@` cannot match after a space.
+
+### Verified
+
+- `node tests/test.mjs` — 51 checks (12 new: action parsing, vault migration).
+- `node scripts/smoke.mjs` — 48 checks (6 new: keyboard ledger, `aria-current`,
+  due-date editor, action parser, vault module).
+
 ## 1.1.0 — 29 November 2026
 
 The first batch off the backlog: undo, Markdown, print, storage recovery, and the
