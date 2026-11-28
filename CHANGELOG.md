@@ -1,5 +1,57 @@
 # Changelog
 
+## 1.3.0 — 29 November 2026
+
+Third batch: accessibility became something the build measures, the search index
+stopped rebuilding from scratch, and a release now carries a runnable package.
+
+### Added
+
+- **axe-core in the browser suite.** Six views plus the night theme and the landing
+  page are audited against WCAG 2.0/2.1 A and AA on every run, and the run fails on
+  any violation. The first audit found 12 real defects, all now fixed.
+- **Search index persistence.** The index is serialised to IndexedDB and keyed by a
+  fingerprint of the vault (a hash of ids and text lengths, no tokenising). Measured
+  before building it: a rebuild costs ~100 ms at 300 records, ~310 ms at 1,500 and
+  ~1.3 s at 6,000. A matching copy is now loaded instead of rebuilt.
+- **A release package.** `npm run pack` builds `dist/taskmeet-app-<version>.zip`, and
+  `.github/workflows/release.yml` attaches it to the tag, so a release page carries a
+  runnable copy instead of only a source link.
+- **A stall watchdog in the browser suite.** A hung step now prints the last check
+  that completed instead of dying at a protocol timeout with no clue.
+- **Content-Security-Policy on both pages**: `default-src 'self'`, `script-src
+  'self'`, `object-src 'none'`, `base-uri 'none'`. The app loads nothing cross-origin,
+  so a missed escape has nowhere to send data.
+
+### Fixed
+
+- **Story view threw on every render.** A stale `$('#editStory').onclick` referenced
+  an element that does not exist, which killed the rest of the setup: the file
+  handlers and the thumbnails. axe reported the consequence as a critical unlabelled
+  file input.
+- **Twelve accessibility defects**, measured rather than guessed: muted text at
+  3.2–3.9:1 across the app, `#287457` links at 2.3:1 on dark surfaces, filled buttons
+  whose label was a fixed white on a light-green night accent (1.9:1), the night
+  sidebar painted `color-mix(…, white)` so it stayed light under light text (1.05:1),
+  nav links inheriting the light theme's ink, and an unlabelled story file input.
+- **Theme tokens that were too light**: `--color-muted` #77827a (3.9:1), ocean
+  #72858b (3.5:1), clay #917e73 (3.4:1).
+- **72 inline hex text colours** now use `var(--color-muted)`, and **32 link greens**
+  use `var(--color-primary)`, so they follow the theme instead of fighting it.
+
+### Changed
+
+- The search box waits 150 ms after the last keystroke before running; every
+  keystroke used to rebuild the result list.
+
+### Verified
+
+- `node tests/test.mjs` — 56 checks (5 new: CSP, index persistence round trip).
+- `node scripts/smoke.mjs` — 50 checks, including `axe finds no accessibility
+  violations (app)` and `(landing)`.
+- Eight themes audited clean: default, ocean, clay, galaxy, cyberpunk, highcontrast,
+  win11, night.
+
 ## 1.2.0 — 29 November 2026
 
 Second batch: the ledger learns its history, follow-ups learn their owner and

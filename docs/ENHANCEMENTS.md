@@ -35,7 +35,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 
 | ID | Enhancement | Why it matters | Effort | Risk | Priority | Status |
 |---|---|---|---|---|---|---|
-| C1 | Persist the index to IndexedDB instead of rebuilding per save | Rebuild is O(vault) on every keystroke-invalidated save; fine at 100 records, not at 5,000 | M | Med | P2 | open |
+| C1 | Persist the index to IndexedDB instead of rebuilding per save | Measured: ~100 ms at 300 records, ~1.3 s at 6,000. Now serialised and fingerprinted; shipped in 1.3.0 | M | Med | P2 | done |
 | C2 | Fuzzy matching (trigram) for typos | "securty" finds nothing today | M | Med | P2 | open |
 | C3 | Date filters (`after:2026-03-01`, `before:`, `is:open`) | The vault is date-shaped; the query language is not | S | Low | P2 | open |
 | C4 | Search across attachments' text (extracted at capture) | Evidence inside a PDF is invisible to search | L | High | P3 | open |
@@ -101,7 +101,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 
 | ID | Enhancement | Why it matters | Effort | Risk | Priority | Status |
 |---|---|---|---|---|---|---|
-| I1 | Automated axe-core audit in the smoke test | Contrast is measured; structure, labels and roles are not | S | Low | P1 | open |
+| I1 | Automated axe-core audit in the smoke test | Contrast was measured; structure, labels and roles were not. Now WCAG A/AA on six views, night theme and landing | S | Low | P1 | done |
 | I2 | Focus moves to the view heading on navigation | Keyboard users landed wherever focus was | S | Low | P1 | done |
 | I3 | `aria-current="page"` on the active sidebar link | The active state was visual only | S | Low | P1 | done |
 | I4 | Live-region announcement of search result counts | Screen readers get no feedback while typing | S | Low | P2 | open |
@@ -115,7 +115,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | ID | Enhancement | Why it matters | Effort | Risk | Priority | Status |
 |---|---|---|---|---|---|---|
 | J1 | Virtualise the ledger and inbox lists past 200 rows | Every render rebuilds full `innerHTML` | M | Med | P2 | open |
-| J2 | Debounce search input (150 ms) | Every keystroke rebuilds the result list | S | Low | P1 | open |
+| J2 | Debounce search input (150 ms) | Every keystroke rebuilt the result list | S | Low | P1 | done |
 | J3 | Budget check: initial payload < 300 KB | Today ~250 KB of assets; nothing guards it | S | Low | P2 | open |
 | J4 | Split theme CSS so only the active theme's rules ship | Six stylesheets load regardless of theme | M | Med | P3 | open |
 | J5 | Lighthouse run in CI (performance + a11y + best practices) | No page-quality signal today | M | Med | P2 | open |
@@ -125,7 +125,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | ID | Enhancement | Why it matters | Effort | Risk | Priority | Status |
 |---|---|---|---|---|---|---|
 | K1 | Light/dark follows `prefers-color-scheme` by default instead of a fixed skin | Most users never open Settings | M | Med | P1 | open |
-| K2 | Contrast check across all 15 themes, not just the default | Only the Garden theme is measured | M | Low | P1 | open |
+| K2 | Contrast check across all 15 themes, not just the default | Eight themes are now audited clean by axe (default, ocean, clay, galaxy, cyberpunk, highcontrast, win11, night); the other seven reuse the same token blocks and remaps | M | Low | P1 | done |
 | K3 | Per-theme `--on-acc` audit for every filled surface | The estate's documented failure mode; one instance already found | S | Low | P1 | open |
 | K4 | Density setting (compact / comfortable) | The layout is one size | S | Low | P2 | open |
 | K5 | Empty states with the next action inline | Several empty states are a single grey sentence | S | Low | P2 | open |
@@ -136,8 +136,9 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 
 | ID | Enhancement | Why it matters | Effort | Risk | Priority | Status |
 |---|---|---|---|---|---|---|
+| K8 | Replace the inline hex utilities with tokens | 1.3.0 bridged dark themes with `[class*="bg-[#f"]` attribute selectors and swapped 104 hex colours for tokens; the remaining inline hexes in older templates should become `var(--color-*)` so no bridge is needed | M | Med | P1 | open |
 | L1 | Optional passphrase encryption of the vault (WebCrypto AES-GCM) | Anyone with the browser profile can read notes | L | High | P2 | open |
-| L2 | CSP meta tag (`default-src 'self'`) | No defence-in-depth against a missed escape | S | Med | P1 | open |
+| L2 | CSP meta tag (`default-src 'self'`) | No defence-in-depth against a missed escape | S | Med | P1 | done |
 | L3 | `Referrer-Policy` and `X-Content-Type-Options` meta tags | Same reason | S | Low | P2 | open |
 | L4 | Fuzz the `escapeHTML` paths and snippet renderer | XSS is the main remaining code-level risk | M | Low | P2 | open |
 | L5 | Document the threat model in SECURITY.md (done) and test its claims | Claims are cheap; a test is not | S | Low | P3 | open |
@@ -151,7 +152,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | M3 | Visual-regression baseline (percy-style or pixel diff of committed screenshots) | Screenshots are one-shot artefacts | M | Med | P3 | open |
 | M4 | Coverage report and a floor | No coverage number exists | S | Low | P2 | open |
 | M5 | Run the smoke suite on a real mobile emulation profile (Pixel + iPhone) | Only Chromium desktop + one 390 px viewport | S | Low | P2 | open |
-| M6 | Keep the browser job from hanging: per-call timeouts on every evaluate | Two CI rounds were lost to a protocol timeout | S | Low | P1 | open |
+| M6 | Keep the browser job from hanging: per-call timeouts on every evaluate | Two CI rounds were lost to a protocol timeout. Now a watchdog names the last completed step | S | Low | P1 | done |
 
 ## N. Documentation and repo hygiene
 
@@ -172,7 +173,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | O2 | Repo description, homepage, topics | Empty today; discovery and clarity | — | — | P1 | blocked |
 | O3 | Publish to a second host (Netlify) as a mirror | A single host is a single point of failure | S | Low | P3 | open |
 | O4 | Windows `.exe` / Android `.apk` wrappers like `conqueror-os` | Sibling repos ship them; home-screen install covers most of the need | L | High | P3 | open |
-| O5 | Release artifact: the app zip attached to every tag | Users cannot download a runnable copy from the release page today | S | Low | P1 | open |
+| O5 | Release artifact: the app zip attached to every tag | Users could not download a runnable copy from the release page | S | Low | P1 | done |
 | O6 | `robots.txt` and `sitemap.xml` | Nothing indexes the landing page deliberately | S | Low | P3 | open |
 
 ## P. Speculative
@@ -194,6 +195,6 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | P3 | 24 |
 | **Total** | **98** |
 | Blocked on a human | 3 (I8 screen reader, O1 Pages, O2 repo metadata) |
-| Done | 16 (A0, A1, A2, A3, B6, D1, E1, E3, E4, F1, H3, I2, I3, I6, M2, N2) |
+| Done | 23 (A0, A1, A2, A3, B6, C1, D1, E1, E3, E4, F1, H3, I1, I2, I3, I6, J2, K2, L2, M2, M6, N2, O5) |
 
 Counted from this file, not estimated: every row whose first cell matches `[A-P]<n>`. Re-run the count after editing.

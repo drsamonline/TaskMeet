@@ -58,6 +58,37 @@ const server = http.createServer((request, response) => {
 let passed = 0;
 const failures = [];
 
+// A stall used to surface as a protocol timeout three minutes later with no clue
+// which step it was in. Now the last completed step is kept and printed.
+// axe-core is optional: without it the audit is skipped and said so, because a
+// missing dev dependency should not look like a passing accessibility test.
+const axePath = path.join(ROOT, 'node_modules', 'axe-core', 'axe.min.js');
+let axeSource = null;
+try { axeSource = fs.readFileSync(axePath, 'utf8'); } catch (_) { /* not installed */ }
+
+async function auditWith(target, label) {
+  // Measure the settled state: colour transitions interpolate from the previous
+  // theme, and a contrast reading taken mid-transition is a reading of neither.
+  await target.addStyleTag({ content: '*{transition:none !important;animation:none !important}' });
+  await target.evaluate(axeSource);
+  const found = await target.evaluate(async () => {
+    const results = await window.axe.run(document, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }
+    });
+    return results.violations.map(violation => ({ id: violation.id, impact: violation.impact, nodes: violation.nodes.length }));
+  });
+  check(`axe finds no accessibility violations (${label})`, found.length === 0, JSON.stringify(found));
+}
+
+let lastStep = 'start';
+let lastProgress = Date.now();
+const watchdog = setInterval(() => {
+  if (Date.now() - lastProgress > 90_000) {
+    process.stdout.write(`\n  FAIL stalled after: ${lastStep}\n`);
+    process.exit(1);
+  }
+}, 5_000);
+
 // Screenshots are artefacts, not assertions: the committed images are what the
 // README shows. On a runner whose compositor cannot produce one, say so and keep
 // the test result meaningful instead of failing on an image.
@@ -93,6 +124,8 @@ async function shoot(target, file) {
   }
 }
 function check(name, condition, detail = '') {
+  lastStep = name;
+  lastProgress = Date.now();
   if (condition) { passed += 1; process.stdout.write(`  ok   ${name}\n`); }
   else { failures.push(name); process.stdout.write(`  FAIL ${name}${detail ? ` — ${detail}` : ''}\n`); }
 }
@@ -106,7 +139,7 @@ const browser = await puppeteer.launch({
   headless: 'new',
   // A CI runner is slower than a laptop and a stuck call otherwise hangs for
   // three minutes before failing with a protocol error that says nothing useful.
-  protocolTimeout: 90_000,
+  protocolTimeout: 45_000,
   args: [
     '--no-sandbox',
     '--disable-dev-shm-usage',
@@ -435,7 +468,11 @@ try {
   const landingWeak = landingControls.filter(item => !(item.ratio >= 4.5));
   check('landing buttons keep a readable label', landingControls.length > 0 && landingWeak.length === 0,
     landingWeak.length ? landingWeak.map(item => `${item.label} ${item.ratio}:1`).join(', ') : 'no filled button found to measure');
+  if (axeSource) await auditWith(landing, 'landing');
   await shoot(landing, path.join(DOCS, 'screenshot-landing.png'));
+
+  if (axeSource) await auditWith(page, 'app');
+  else process.stdout.write('  note axe-core is not installed — accessibility audit skipped\n');
 
   // ---- screenshots
   await tap(page, '.sidebar-link[data-view="Today"]');
@@ -457,6 +494,7 @@ try {
   server.close();
 }
 
+clearInterval(watchdog);
 process.stdout.write(`\n${passed} passed, ${failures.length} failed\n`);
 if (failures.length) {
   failures.forEach(name => process.stdout.write(`  - ${name}\n`));

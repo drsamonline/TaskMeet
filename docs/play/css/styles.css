@@ -79,7 +79,7 @@ body[data-mood="ocean"] {
   --color-primary: #286d82;
   --color-primary-contrast: #fff;
   --color-text: #20343b;
-  --color-muted: #72858b;
+  --color-muted: #526469; /* was #72858b: 3.5:1 on the ocean paper */
   --color-line: #dfe9eb;
   --color-accent: #e7f1f4
 }
@@ -89,7 +89,7 @@ body[data-mood="clay"] {
   --color-primary: #a85e3c;
   --color-primary-contrast: #fff;
   --color-text: #382a24;
-  --color-muted: #917e73;
+  --color-muted: #6d5a50; /* was #917e73: 3.4:1 on the clay paper */
   --color-line: #eee3d9;
   --color-accent: #f7eae0
 }
@@ -132,6 +132,25 @@ body[data-mood="night"] .bg-white {
   background-color: #2a342f !important;
   border-color: #3b4840 !important;
   color: #e7eee9
+}
+
+/* Inline utility colours in the templates are light-theme hexes, so on a dark
+   theme they stayed light under light text (1.1:1). These attribute selectors
+   catch every class of the form bg-[#f...] / bg-[#e...] and repaint it as the
+   dark surface. They are a bridge, not the destination: the durable fix is to
+   express these as tokens (ENHANCEMENTS K8). */
+body[data-mood="night"] [class*="bg-[#f"],
+body[data-mood="night"] [class*="bg-[#e"],
+body[data-mood="galaxy"] [class*="bg-[#f"],
+body[data-mood="galaxy"] [class*="bg-[#e"],
+body[data-mood="cyberpunk"] [class*="bg-[#f"],
+body[data-mood="cyberpunk"] [class*="bg-[#e"],
+body[data-mood="gamer"] [class*="bg-[#f"],
+body[data-mood="gamer"] [class*="bg-[#e"],
+body[data-mood="aurora"] [class*="bg-[#f"],
+body[data-mood="aurora"] [class*="bg-[#e"] {
+  background-color: color-mix(in srgb, var(--color-surface) 92%, var(--color-bg)) !important;
+  border-color: var(--color-line) !important;
 }
 
 body[data-mood="night"] input,

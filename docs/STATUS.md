@@ -4,7 +4,7 @@ The pending page. Every row is a claim with the command that proves it. Run the 
 
 Repo: <https://github.com/drsamonline/TaskMeet> · App: `docs/play/` · Landing: `docs/index.html` · Release: [v1.0.0](https://github.com/drsamonline/TaskMeet/releases/tag/v1.0.0)
 
-_Updated: 29 November 2026 · release 1.2.0 · 62 tracked files_
+_Updated: 29 November 2026 · release 1.3.0 · 65 tracked files_
 
 ## 1. Done
 
@@ -46,6 +46,13 @@ _Updated: 29 November 2026 · release 1.2.0 · 62 tracked files_
 | 34 | Cross-tab decision IDs and change notice | `nextDecisionId()` reads storage; `storage` listener | done |
 | 35 | Vault migration extracted and tested | unit → 6 `vault.read` assertions | done |
 | 36 | Focus on view change, `aria-current`, keyboard ledger rows | smoke → `the active view is announced with aria-current`, `a ledger row opens from the keyboard` | done |
+| 37 | axe-core WCAG A/AA audit on six views, night theme and landing | smoke → `axe finds no accessibility violations (app)`, `(landing)` | done |
+| 38 | 12 accessibility defects fixed, measured not guessed | `node scripts/smoke.mjs` — axe clean on 8 themes | done |
+| 39 | Search index persisted in IndexedDB with a vault fingerprint | unit → 4 persistence assertions | done |
+| 40 | Search input debounced 150 ms | `js/app.js` `searchTimer` | done |
+| 41 | CSP on both pages | unit → `both pages declare a content security policy` | done |
+| 42 | Release package attached to the tag | `npm run pack` → `dist/taskmeet-app-1.3.0.zip`, 35 files, 262 KB | done |
+| 43 | Stall watchdog in the browser suite | `scripts/smoke.mjs` `watchdog` | done |
 
 ## 2. Left — blocked on a human or a credential
 

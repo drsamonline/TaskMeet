@@ -6,7 +6,8 @@
   --color-bg: #f4f6f2;
   --color-surface: #ffffff;
   --color-text: #202923;
-  --color-muted: #77827a;
+  /* Was #77827a — 3.9:1 on white, under WCAG AA for small text. 5.1:1 now. */
+  --color-muted: #5f6d63;
   --color-line: #e5eae4;
   --color-accent: #eaf3ed;
   --color-amber: #b77a28;

@@ -171,6 +171,23 @@
       });
     }
 
+    // Rebuild from stored postings: the expensive half of the constructor is the
+    // tokenising, and a persisted index has already paid for it.
+    static fromPostings({ docs, postings }) {
+      const index = Object.create(Index.prototype);
+      index.docs = docs;
+      index.postings = postings;
+      index.prefixes = new Map();
+      postings.forEach((_entry, term) => {
+        for (let size = 1; size <= Math.min(4, term.length); size += 1) {
+          const prefix = term.slice(0, size);
+          if (!index.prefixes.has(prefix)) index.prefixes.set(prefix, new Set());
+          index.prefixes.get(prefix).add(term);
+        }
+      });
+      return index;
+    }
+
     expand(term, prefix) {
       if (!prefix) return [term];
       const matches = this.prefixes.get(term.slice(0, Math.min(4, term.length)));

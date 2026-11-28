@@ -516,8 +516,11 @@ body > .min-h-screen > main > header {
   box-shadow: 0 1px 0 color-mix(in srgb, var(--color-text) 2%, transparent);
 }
 
+/* Mixed towards `white`, which is right for a light theme and wrong for every dark
+   one: night's sidebar came out at rgb(94,101,98) and its own muted text measured
+   2.6:1 against it. Mixing towards the surface token keeps both cases correct. */
 body > .min-h-screen > aside {
-  background-color: color-mix(in srgb, var(--color-bg) 72%, white) !important;
+  background-color: color-mix(in srgb, var(--color-bg) 72%, var(--color-surface)) !important;
   border-color: var(--color-line) !important;
 }
 

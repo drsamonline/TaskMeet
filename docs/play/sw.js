@@ -11,7 +11,7 @@
  */
 'use strict';
 
-const CACHE = 'taskmeet-v3';
+const CACHE = 'taskmeet-v4';
 const SHELL = 'index.html';
 
 const ASSETS = [
@@ -38,6 +38,7 @@ const ASSETS = [
   'js/app.js',
   'js/microgpt.js',
   'js/search-index.js',
+  'js/search-store.js',
   'js/markdown.js',
   'js/action-parse.js',
   'js/vault.js',

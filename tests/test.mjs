@@ -124,7 +124,7 @@ test('service-worker precache matches the files on disk', () => {
   assert(missing.length === 0, `precached but absent: ${missing.join(', ')}`);
   // and the reverse: a JS/CSS file on disk that is never cached is invisible offline
   const onDisk = ['js/app.js', 'js/microgpt.js', 'js/pwa.js', 'js/search-index.js', 'js/ics.js',
-    'js/markdown.js', 'js/undo.js', 'js/action-parse.js', 'js/vault.js', 'js/theme-art.js', 'js/theme-experiences.js',
+    'js/markdown.js', 'js/undo.js', 'js/action-parse.js', 'js/vault.js', 'js/search-store.js', 'js/theme-art.js', 'js/theme-experiences.js',
     'css/tailwind.css', 'css/polish.css', 'css/print.css'];
   const uncached = onDisk.filter(file => !assets.includes(file));
   assert(uncached.length === 0, `not precached: ${uncached.join(', ')}`);
@@ -158,6 +158,18 @@ test('manifest icons exist and are real PNGs of the declared size', () => {
   });
   const maskable = manifest.icons.filter(icon => (icon.purpose || '').includes('maskable'));
   assert(maskable.length > 0, 'no maskable icon: Android will letterbox the icon on the home screen');
+});
+
+test('both pages declare a content security policy that forbids other origins', () => {
+  const app = read('index.html');
+  const landing = fs.readFileSync(path.join(ROOT, 'docs', 'index.html'), 'utf8');
+  [app, landing].forEach(source => {
+    const match = source.match(/http-equiv="Content-Security-Policy" content="([^"]+)"/);
+    assert(match, 'no CSP meta tag');
+    assert(match[1].includes("default-src 'self'"), 'default-src is not self');
+    assert(match[1].includes("script-src 'self'"), 'script-src is not self');
+    assert(match[1].includes("object-src 'none'"), 'object-src is not none');
+  });
 });
 
 test('the print stylesheet is linked as print-only and hides the app chrome', () => {
@@ -194,6 +206,14 @@ const Markdown = loadModule('markdown.js', 'TaskMeetMarkdown');
 const Undo = loadModule('undo.js', 'TaskMeetUndo');
 const ActionParse = loadModule('action-parse.js', 'TaskMeetActionParse');
 const Vault = loadModule('vault.js', 'TaskMeetVault');
+// search-store calls back into search-index, so both have to share one window.
+function loadTogether(files) {
+  const sandbox = { window: {}, console, TextEncoder, URL, Date, Math, JSON };
+  files.forEach(file => vm.runInNewContext(read('js', file), sandbox, { filename: file }));
+  return sandbox.window;
+}
+const StoreWindow = loadTogether(['search-index.js', 'search-store.js']);
+const SearchStore = StoreWindow.TaskMeetSearchStore;
 
 const vault = {
   decisions: [
@@ -554,6 +574,40 @@ test('a storage object that throws does not take the app down', () => {
 test('a value that is not an object is rejected', () => {
   const storage = fakeStorage({ 'taskmeet-vault-v1': '[1,2,3]' });
   assertEqual(Vault.read(storage, 'taskmeet-vault-v1', 'daydoc-preview-v2').raw, {}, 'an array was accepted as a vault');
+});
+
+/* ---- search index persistence ---- */
+test('a serialised index searches the same as the index it came from', () => {
+  const built = Search.build(vault);
+  const stored = SearchStore.serialize(built, vault);
+  const restored = SearchStore.deserialize(stored);
+  assert(restored, 'the index did not come back');
+  const before = built.search('security review').map(hit => `${hit.type}:${hit.index}`);
+  const after = restored.search('security review').map(hit => `${hit.type}:${hit.index}`);
+  assertEqual(after, before, 'the restored index ranks differently');
+});
+
+test('the restored index still answers phrase and prefix queries', () => {
+  const stored = SearchStore.serialize(Search.build(vault), vault);
+  const restored = SearchStore.deserialize(stored);
+  assert(restored.search('"security review"').length > 0, 'phrase query broke after restore');
+  assert(restored.search('secu*').length > 0, 'prefix query broke after restore');
+  assert(restored.search('type:task security').every(hit => hit.type === 'task'), 'type filter broke after restore');
+});
+
+test('the fingerprint changes when the vault changes', () => {
+  const first = SearchStore.fingerprint(vault);
+  const edited = JSON.parse(JSON.stringify(vault));
+  edited.tasks[0].text = `${edited.tasks[0].text} (edited)`;
+  assert(first !== SearchStore.fingerprint(edited), 'an edited vault produced the same fingerprint');
+  assertEqual(first, SearchStore.fingerprint(JSON.parse(JSON.stringify(vault))), 'the fingerprint is not stable');
+});
+
+test('a stored index from another version is refused', () => {
+  const stored = SearchStore.serialize(Search.build(vault), vault);
+  assertEqual(SearchStore.deserialize({ ...stored, version: 99 }), null, 'a foreign version was accepted');
+  assertEqual(SearchStore.deserialize(null), null, 'null was accepted');
+  assertEqual(SearchStore.deserialize({ version: SearchStore.VERSION, docs: [], postings: [] }), null, 'an empty index was accepted');
 });
 
 /* ------------------------------------------------------------------ */

@@ -42,7 +42,7 @@ jobs:
         with:
           node-version: 20
       - name: Install the browser driver
-        run: npm install --no-audit --no-fund --silent puppeteer-core@23
+        run: npm install --no-audit --no-fund --silent puppeteer-core@23 axe-core@4.10.2
       - name: Smoke test
         env:
           PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome

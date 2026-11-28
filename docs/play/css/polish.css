@@ -262,7 +262,9 @@ body[data-mood] [class~="text-[#66716a]"] {
 
 body[data-mood] .sidebar-link.active,
 body[data-mood] .mobile-dock .sidebar-link.active {
-  color: var(--color-primary) !important;
+  /* Primary alone is 3.9:1 on the night theme's active background; mixed with
+     the text token it holds up in both directions. */
+  color: color-mix(in srgb, var(--color-primary) 55%, var(--color-text)) !important;
 }
 
 @media (max-width: 639px) {
@@ -806,6 +808,13 @@ body[data-mood] #modalPanel [class*="text-[#9a"],
 body[data-mood] #modalPanel [class*="text-[#a0"],
 body[data-mood] #modalPanel [class*="text-[#a1"] {
   color: color-mix(in srgb, var(--color-muted) 55%, var(--color-text)) !important;
+}
+
+/* Nav links had no colour of their own, so they inherited whatever painted the
+   sidebar. On the night theme that was the light theme's ink: #202925 text on a
+   #232c28 sidebar, 1.05:1 — invisible, and 21 axe violations. Pinned to the token. */
+.sidebar-link {
+  color: var(--color-text);
 }
 
 /* Skip link — visible only when it receives keyboard focus. */
