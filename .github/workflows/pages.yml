@@ -19,7 +19,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # enablement: true lets this job turn Pages on with the workflow token the
+      # first time it runs, so publishing does not need a manual settings click.
       - uses: actions/configure-pages@v5
+        with:
+          enablement: true
       - name: Check the app before it is published
         run: node tests/test.mjs
       - uses: actions/upload-pages-artifact@v3
