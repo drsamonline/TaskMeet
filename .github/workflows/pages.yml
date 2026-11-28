@@ -1,8 +1,11 @@
 name: pages
 
+# Publish on a release tag, not on every push: a Pages site has to be enabled once
+# by hand (Settings -> Pages -> Source: GitHub Actions), and until it is, a push
+# trigger would paint every commit red for a reason the commit cannot fix.
 on:
   push:
-    branches: [main]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:

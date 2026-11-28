@@ -54,6 +54,15 @@ See [PRIVACY.md](PRIVACY.md) for the full statement.
 
 Open <https://drsamonline.github.io/TaskMeet/play/> and use your browser's *Install* option — or on iOS, Share → *Add to Home Screen*. The service worker caches the shell on the first visit, so every visit after that opens with no connection.
 
+## Publish it
+
+The site is `docs/`, and `.github/workflows/pages.yml` deploys it. Two things to know:
+
+- **Pages has to be switched on once, by hand**: Settings → Pages → *Source: GitHub Actions*. The workflow token cannot create the site itself.
+- The workflow runs on a `v*` tag or by hand, not on every push — a publish that cannot succeed should not paint every commit red.
+
+The app is at `/play/` and the landing page at the root. Everything is relative, so it also works from any static host or a folder opened directly.
+
 ## Run it locally
 
 ```bash

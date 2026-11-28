@@ -61,10 +61,17 @@ const failures = [];
 // Screenshots are artefacts, not assertions: the committed images are what the
 // README shows. On a runner whose compositor cannot produce one, say so and keep
 // the test result meaningful instead of failing on an image.
+const TAKE_SHOTS = process.env.TASKMEET_SHOTS !== '0' && !process.env.CI;
+
 async function shoot(target, file) {
+  if (!TAKE_SHOTS) return;
   try {
+    const shot = target.screenshot({ path: file, captureBeyondViewport: false });
+    // Swallow a late rejection: a screenshot that never completes must not take
+    // the process down with an unhandled rejection after the checks have passed.
+    shot.catch(() => {});
     await Promise.race([
-      target.screenshot({ path: file, captureBeyondViewport: false }),
+      shot,
       new Promise((_, reject) => setTimeout(() => reject(new Error('screenshot timed out')), 20_000))
     ]);
   } catch (error) {
