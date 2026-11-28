@@ -20,21 +20,40 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      enabled: ${{ steps.site.outputs.enabled }}
     steps:
       - uses: actions/checkout@v4
-      # enablement: true lets this job turn Pages on with the workflow token the
-      # first time it runs, so publishing does not need a manual settings click.
-      - uses: actions/configure-pages@v5
-        with:
-          enablement: true
+
+      # A Pages site has to exist before anything can deploy to it, and the
+      # workflow token is not allowed to create one. Rather than fail a release
+      # for a setting only a human can change, say exactly what to click and stop.
+      - id: site
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/${{ github.repository }}/pages" >/dev/null 2>&1; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Pages is not enabled::Settings -> Pages -> Source: GitHub Actions, then re-run this workflow."
+          fi
+
       - name: Check the app before it is published
+        if: steps.site.outputs.enabled == 'true'
         run: node tests/test.mjs
+
+      - uses: actions/configure-pages@v5
+        if: steps.site.outputs.enabled == 'true'
+
       - uses: actions/upload-pages-artifact@v3
+        if: steps.site.outputs.enabled == 'true'
         with:
           path: docs
 
   deploy:
     needs: build
+    if: needs.build.outputs.enabled == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
