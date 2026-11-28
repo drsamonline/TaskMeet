@@ -59,7 +59,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | ID | Enhancement | Why it matters | Effort | Risk | Priority | Status |
 |---|---|---|---|---|---|---|
 | E1 | Supersede chain view (DR-0015 → DR-0018, what replaced what) | The status said "Superseded" without naming the successor | M | Med | P1 | done |
-| E2 | Overdue check-in badge on the Today view | A review date in the past is invisible until you open the entry | S | Low | P1 | open |
+| E2 | Overdue check-in badge on the Today view | The Today card now counts overdue reviews and entries marked as needing attention | S | Low | P1 | done |
 | E3 | Export a decision thread as Markdown with its evidence inline | Current export was `.txt` and dropped attachment names | S | Low | P1 | done |
 | E4 | Decision ID allocation safe across two open tabs | `nextDecisionId()` read in-memory state only; two tabs could mint the same DR number | M | Med | P1 | done |
 | E5 | Reorder / sort the ledger (by status, owner, review date) | Newest-first only | S | Low | P2 | open |
@@ -80,7 +80,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 
 | ID | Enhancement | Why it matters | Effort | Risk | Priority | Status |
 |---|---|---|---|---|---|---|
-| G1 | Reminder snooze (15 m / 1 h / tomorrow) | The only options are fire or dismiss | S | Low | P1 | open |
+| G1 | Reminder snooze (15 m / 1 h / tomorrow) | The only options were fire or dismiss | S | Low | P1 | done |
 | G2 | Import `.ics` back into reminders (round trip) | Export exists; the return path does not | M | Med | P2 | open |
 | G3 | Time-zone-correct all-day review dates in export | `VALUE=DATE` is emitted from local time without a TZID note | S | Low | P2 | open |
 | G4 | Notification action buttons ("Done", "Snooze") via the Notification API | Actions are in-app only | M | Med | P3 | open |
@@ -91,7 +91,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | ID | Enhancement | Why it matters | Effort | Risk | Priority | Status |
 |---|---|---|---|---|---|---|
 | H1 | Markdown export (see A1) and Markdown import | Interoperability with every other tool the user has | M | Med | P0 | open |
-| H2 | CSV export of the decision ledger | Spreadsheet review is a real workflow | S | Low | P2 | open |
+| H2 | CSV export of the decision ledger | Spreadsheet review is a real workflow | S | Low | P2 | done |
 | H3 | Print / PDF stylesheet for a decision thread | `@media print` did not exist; printing gave the app chrome | S | Low | P1 | done |
 | H4 | Include attachments in the vault backup (opt-in zip) | Backup today silently omits files | M | Med | P2 | open |
 | H5 | Scheduled automatic local backup (File System Access API) | Manual export is the only backup; people do not do it | L | High | P3 | open |
@@ -104,10 +104,10 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | I1 | Automated axe-core audit in the smoke test | Contrast was measured; structure, labels and roles were not. Now WCAG A/AA on six views, night theme and landing | S | Low | P1 | done |
 | I2 | Focus moves to the view heading on navigation | Keyboard users landed wherever focus was | S | Low | P1 | done |
 | I3 | `aria-current="page"` on the active sidebar link | The active state was visual only | S | Low | P1 | done |
-| I4 | Live-region announcement of search result counts | Screen readers get no feedback while typing | S | Low | P2 | open |
-| I5 | Respect `prefers-reduced-motion` on view transitions | `view-enter` animation ignores it | S | Low | P2 | open |
+| I4 | Live-region announcement of search result counts | Screen readers got no feedback while typing | S | Low | P2 | done |
+| I5 | Respect `prefers-reduced-motion` on view transitions | `view-enter` ignored it | S | Low | P2 | done |
 | I6 | Full keyboard path through ledger rows (Enter to open) | Rows were `div`s with click handlers | S | Low | P1 | done |
-| I7 | 200% zoom and 320 px width re-check | Smallest tested width today is 390 px | S | Low | P2 | open |
+| I7 | 200% zoom and 320 px width re-check | 320 px is now in the browser suite; 200% zoom is not | S | Low | P2 | done |
 | I8 | Screen-reader pass on a real device | Nothing here can run VoiceOver/NVDA | — | — | P1 | blocked |
 
 ## J. Performance
@@ -136,7 +136,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 
 | ID | Enhancement | Why it matters | Effort | Risk | Priority | Status |
 |---|---|---|---|---|---|---|
-| K8 | Replace the inline hex utilities with tokens | 1.3.0 bridged dark themes with `[class*="bg-[#f"]` attribute selectors and swapped 104 hex colours for tokens; the remaining inline hexes in older templates should become `var(--color-*)` so no bridge is needed | M | Med | P1 | open |
+| K8 | Replace the inline hex utilities with tokens | 301 hex utilities became tokens in 1.4.0 and the bridge was deleted; text on the accent surface got its own label token | M | Med | P1 | done |
 | L1 | Optional passphrase encryption of the vault (WebCrypto AES-GCM) | Anyone with the browser profile can read notes | L | High | P2 | open |
 | L2 | CSP meta tag (`default-src 'self'`) | No defence-in-depth against a missed escape | S | Med | P1 | done |
 | L3 | `Referrer-Policy` and `X-Content-Type-Options` meta tags | Same reason | S | Low | P2 | open |
@@ -171,7 +171,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 |---|---|---|---|---|---|---|
 | O1 | Enable GitHub Pages (one manual click) | The app is not live at any URL | — | — | P0 | blocked |
 | O2 | Repo description, homepage, topics | Empty today; discovery and clarity | — | — | P1 | blocked |
-| O3 | Publish to a second host (Netlify) as a mirror | A single host is a single point of failure | S | Low | P3 | open |
+| O3 | Publish to a second host (Netlify) as a mirror | Four Netlify sites exist, none of them TaskMeet; the deploy tool requires a site id and the user must confirm a new site | S | Low | P3 | blocked |
 | O4 | Windows `.exe` / Android `.apk` wrappers like `conqueror-os` | Sibling repos ship them; home-screen install covers most of the need | L | High | P3 | open |
 | O5 | Release artifact: the app zip attached to every tag | Users could not download a runnable copy from the release page | S | Low | P1 | done |
 | O6 | `robots.txt` and `sitemap.xml` | Nothing indexes the landing page deliberately | S | Low | P3 | open |
@@ -194,7 +194,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | P2 | 40 |
 | P3 | 24 |
 | **Total** | **98** |
-| Blocked on a human | 3 (I8 screen reader, O1 Pages, O2 repo metadata) |
-| Done | 23 (A0, A1, A2, A3, B6, C1, D1, E1, E3, E4, F1, H3, I1, I2, I3, I6, J2, K2, L2, M2, M6, N2, O5) |
+| Blocked on a human | 4 (I8 screen reader, O1 Pages, O2 repo metadata, O3 second host) |
+| Done | 30 (A0, A1, A2, A3, B6, C1, D1, E1, E2, E3, E4, F1, G1, H2, H3, I1, I2, I3, I4, I5, I6, I7, J2, K2, K8, L2, M2, M6, N2, O5) |
 
 Counted from this file, not estimated: every row whose first cell matches `[A-P]<n>`. Re-run the count after editing.

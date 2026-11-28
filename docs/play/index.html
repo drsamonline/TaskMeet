@@ -16,40 +16,40 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="css/fonts.css?v=4">
-  <link rel="stylesheet" href="css/tailwind.css?v=4">
-  <link rel="stylesheet" href="css/theme.css?v=4">
-  <link rel="stylesheet" href="css/styles.css?v=4">
-  <link rel="stylesheet" href="css/theme-art.css?v=4">
-  <link rel="stylesheet" href="css/theme-world.css?v=4">
-  <link rel="stylesheet" href="css/theme-experiences.css?v=4">
-  <link rel="stylesheet" href="css/polish.css?v=4">
-  <link rel="stylesheet" href="css/responsive.css?v=4">
-  <link rel="stylesheet" href="css/print.css?v=4" media="print">
-  <script defer src="js/theme-art.js?v=4"></script>
-  <script defer src="js/theme-experiences.js?v=4"></script>
-  <script defer src="js/search-index.js?v=4"></script>
-  <script defer src="js/search-store.js?v=4"></script>
-  <script defer src="js/markdown.js?v=4"></script>
-  <script defer src="js/action-parse.js?v=4"></script>
-  <script defer src="js/vault.js?v=4"></script>
-  <script defer src="js/undo.js?v=4"></script>
-  <script defer src="js/ics.js?v=4"></script>
-  <script defer src="js/pwa.js?v=4"></script>
-  <script defer src="js/microgpt.js?v=4"></script>
-  <script defer src="js/app.js?v=4"></script>
+  <link rel="stylesheet" href="css/fonts.css?v=5">
+  <link rel="stylesheet" href="css/tailwind.css?v=5">
+  <link rel="stylesheet" href="css/theme.css?v=5">
+  <link rel="stylesheet" href="css/styles.css?v=5">
+  <link rel="stylesheet" href="css/theme-art.css?v=5">
+  <link rel="stylesheet" href="css/theme-world.css?v=5">
+  <link rel="stylesheet" href="css/theme-experiences.css?v=5">
+  <link rel="stylesheet" href="css/polish.css?v=5">
+  <link rel="stylesheet" href="css/responsive.css?v=5">
+  <link rel="stylesheet" href="css/print.css?v=5" media="print">
+  <script defer src="js/theme-art.js?v=5"></script>
+  <script defer src="js/theme-experiences.js?v=5"></script>
+  <script defer src="js/search-index.js?v=5"></script>
+  <script defer src="js/search-store.js?v=5"></script>
+  <script defer src="js/markdown.js?v=5"></script>
+  <script defer src="js/action-parse.js?v=5"></script>
+  <script defer src="js/vault.js?v=5"></script>
+  <script defer src="js/undo.js?v=5"></script>
+  <script defer src="js/ics.js?v=5"></script>
+  <script defer src="js/pwa.js?v=5"></script>
+  <script defer src="js/microgpt.js?v=5"></script>
+  <script defer src="js/app.js?v=5"></script>
 </head>
 
 <body class="min-h-screen antialiased">
   <a href="#main" class="skip-link">Skip to content</a>
   <div class="min-h-screen flex">
-    <aside class="hidden lg:flex w-[248px] flex-col fixed inset-y-0 left-0 bg-[#fbfcfa] border-r border-[var(--color-line)] px-4 py-5 z-20">
-      <a href="./" class="flex items-center gap-2.5 px-2 mb-8 no-underline text-[var(--color-text)]"><span class="w-8 h-8 rounded-[10px] bg-[var(--color-primary)] text-[var(--color-primary-contrast)] flex items-center justify-center" aria-hidden="true">✎</span><span class="font-heading font-extrabold text-[17px]">TaskMeet<span class="text-[#8ba497]">.</span></span></a>
+    <aside class="hidden lg:flex w-[248px] flex-col fixed inset-y-0 left-0 bg-[var(--color-accent)] border-r border-[var(--color-line)] px-4 py-5 z-20">
+      <a href="./" class="flex items-center gap-2.5 px-2 mb-8 no-underline text-[var(--color-text)]"><span class="w-8 h-8 rounded-[10px] bg-[var(--color-primary)] text-[var(--color-primary-contrast)] flex items-center justify-center" aria-hidden="true">✎</span><span class="font-heading font-extrabold text-[17px]">TaskMeet<span class="text-[var(--color-muted)]">.</span></span></a>
       <button id="captureBtn" class="w-full flex items-center justify-between px-3.5 py-3 rounded-xl bg-[var(--color-primary)] text-[var(--color-primary-contrast)] shadow-sm hover:opacity-90 transition mb-7"><span class="text-[13px] font-semibold">＋ Quick capture</span><span class="text-[10px] font-mono">⌃ ⇧ SPACE</span></button>
       <div class="px-3 mb-2 text-[10px] uppercase tracking-[1.25px] font-bold text-[var(--color-muted)]">Workspace</div>
       <nav class="space-y-1" aria-label="Main navigation">
         <button class="sidebar-link active w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-[13px]" data-view="Today">◷ Today<span class="ml-auto text-[10px]">⌘1</span></button>
-        <button class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-[13px]" data-view="Decisions">✓ Decision ledger<span class="ml-auto text-[10px]">18</span></button>
+        <button class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-[13px]" data-view="Decisions">✓ Decision ledger<span id="ledgerBadge" class="ml-auto text-[10px]"></span></button>
         <button class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-[13px]" data-view="Inbox">▤ Inbox</button>
         <button class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-[13px]" data-view="Story">✳ Story</button>
         <button class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-[13px]" data-view="Search">⌕ Search<span class="ml-auto text-[10px]">⌃ K</span></button>
@@ -61,13 +61,13 @@
         <button class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-[13px]" data-view="Procedures">Procedures</button>
       </nav>
       <div class="mt-auto">
-        <div class="mx-1 mb-3 rounded-xl border border-[#e8ede8] bg-[#f6f8f5] p-3.5">
+        <div class="mx-1 mb-3 rounded-xl border border-[var(--color-line)] bg-[var(--color-accent)] p-3.5">
           <div class="text-[11px] font-semibold">● Private by design</div>
           <p class="text-[11px] leading-[1.55] mt-2 mb-0">Your vault lives on this device. No account, no cloud, no telemetry.</p>
         </div>
         <button id="settingsBtn" class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-[13px]" data-view="Settings">⚙ Settings</button>
         <div class="border-t border-[var(--color-line)] mt-3 pt-3 px-2 flex items-center gap-2.5">
-          <div data-profile-initials class="w-8 h-8 rounded-full bg-[#e7ebe6] flex items-center justify-center text-[11px] font-bold">AL</div>
+          <div data-profile-initials class="w-8 h-8 rounded-full bg-[var(--color-accent)] flex items-center justify-center text-[11px] font-bold">AL</div>
           <div>
             <div data-profile-name class="text-[12px] font-semibold">Alex Lee</div>
             <div class="text-[10px]">Personal vault</div>
@@ -76,7 +76,7 @@
       </div>
     </aside>
     <main id="main" class="lg:ml-[248px] flex-1 min-w-0">
-      <header class="h-[62px] border-b border-[var(--color-line)] bg-[#f9faf8]/90 backdrop-blur flex items-center justify-between px-5 sm:px-8 sticky top-0 z-10">
+      <header class="h-[62px] border-b border-[var(--color-line)] bg-[var(--color-accent)]/90 backdrop-blur flex items-center justify-between px-5 sm:px-8 sticky top-0 z-10">
         <div class="flex items-center gap-2 text-[12px]"><span class="lg:hidden font-heading font-extrabold text-[16px] mr-2">TaskMeet.</span><span class="hidden sm:inline">Personal vault</span><span class="hidden sm:inline">/</span><span id="crumb">Today</span></div>
         <div class="flex items-center gap-2 sm:gap-3">
           <button id="searchBtn" class="hidden sm:flex items-center gap-2 h-8 w-[190px] px-2.5 rounded-lg bg-white border text-left text-[11px]" aria-label="Search your vault">⌕ Search your vault <span class="ml-auto">⌃K</span></button>
@@ -99,18 +99,18 @@
           <div class="grid grid-cols-2 xl:grid-cols-4 gap-3 mb-7">
             <div class="rounded-[13px] border bg-white p-4">
               <div class="flex items-center justify-between"><span class="text-[10px] uppercase tracking-[.9px] font-bold">Decisions</span><span>✓</span></div>
-              <div class="mt-2 font-heading font-bold text-[23px]">18</div>
-              <div class="text-[10px] mt-0.5">2 this week · all accounted for</div>
+              <div id="statDecisions" class="mt-2 font-heading font-bold text-[23px]">0</div>
+              <div id="statDecisionsNote" class="text-[10px] mt-0.5">No decisions yet</div>
             </div>
             <div class="rounded-[13px] border bg-white p-4">
               <div class="flex items-center justify-between"><span class="text-[10px] uppercase tracking-[.9px] font-bold">Open threads</span><span>◷</span></div>
-              <div class="mt-2 font-heading font-bold text-[23px]">6</div>
-              <div class="text-[10px] mt-0.5">3 tasks · 2 proposed · 1 waiting</div>
+              <div id="statOpen" class="mt-2 font-heading font-bold text-[23px]">0</div>
+              <div id="statOpenNote" class="text-[10px] mt-0.5">Nothing open</div>
             </div>
             <div class="rounded-[13px] border bg-white p-4">
               <div class="flex items-center justify-between"><span class="text-[10px] uppercase tracking-[.9px] font-bold">Needs a look</span><span>△</span></div>
-              <div class="mt-2 font-heading font-bold text-[23px]">2</div>
-              <div class="text-[10px] mt-0.5">Notes ready to re-verify</div>
+              <div id="statReview" class="mt-2 font-heading font-bold text-[23px]">0</div>
+              <div id="statReviewNote" class="text-[10px] mt-0.5">No reviews due</div>
             </div>
             <div class="rounded-[13px] border bg-white p-4">
               <div class="flex items-center justify-between"><span class="text-[10px] uppercase tracking-[.9px] font-bold">Vault status</span><span>◈</span></div>
@@ -233,7 +233,7 @@
         <section id="alternateView" class="hidden fade-in"></section>
       </div>
       <nav class="mobile-dock lg:hidden" aria-label="Quick navigation"><button class="sidebar-link active" data-view="Today" aria-label="Today"><span>◷</span><small>Today</small></button><button class="sidebar-link" data-view="Decisions" aria-label="Decisions"><span>✓</span><small>Ledger</small></button><button class="sidebar-link" data-view="Inbox" aria-label="Inbox"><span>▤</span><small>Inbox</small></button><button class="sidebar-link" data-view="Story" aria-label="Story"><span>✳</span><small>Story</small></button><button class="sidebar-link" data-view="Search" aria-label="Search"><span>⌕</span><small>Search</small></button><button class="sidebar-link" data-view="Settings" aria-label="Settings"><span>⚙</span><small>Settings</small></button></nav>
-      <footer class="max-w-[1260px] mx-auto px-5 sm:px-8 pb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[10px]"><span>TaskMeet · Your notes stay yours.</span><span>Created by <a href="https://drsamonline.github.io" target="_blank" rel="noopener noreferrer" class="underline">Dr. Sohil Momin</a></span><span class="hidden sm:block">Offline by default · Exports as text, JSON and calendar · <span id="buildStamp" class="font-mono">v1.3.0</span></span></footer>
+      <footer class="max-w-[1260px] mx-auto px-5 sm:px-8 pb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[10px]"><span>TaskMeet · Your notes stay yours.</span><span>Created by <a href="https://drsamonline.github.io" target="_blank" rel="noopener noreferrer" class="underline">Dr. Sohil Momin</a></span><span class="hidden sm:block">Offline by default · Exports as text, JSON and calendar · <span id="buildStamp" class="font-mono">v1.4.0</span></span></footer>
     </main>
   </div>
   <div id="modal" class="hidden fixed inset-0 z-50 modal-backdrop items-center justify-center p-4">

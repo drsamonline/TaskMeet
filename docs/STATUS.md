@@ -4,7 +4,7 @@ The pending page. Every row is a claim with the command that proves it. Run the 
 
 Repo: <https://github.com/drsamonline/TaskMeet> · App: `docs/play/` · Landing: `docs/index.html` · Release: [v1.0.0](https://github.com/drsamonline/TaskMeet/releases/tag/v1.0.0)
 
-_Updated: 29 November 2026 · release 1.3.0 · 65 tracked files_
+_Updated: 29 November 2026 · release 1.4.0 · 65 tracked files_
 
 ## 1. Done
 
@@ -53,6 +53,11 @@ _Updated: 29 November 2026 · release 1.3.0 · 65 tracked files_
 | 41 | CSP on both pages | unit → `both pages declare a content security policy` | done |
 | 42 | Release package attached to the tag | `npm run pack` → `dist/taskmeet-app-1.3.0.zip`, 35 files, 262 KB | done |
 | 43 | Stall watchdog in the browser suite | `scripts/smoke.mjs` `watchdog` | done |
+| 44 | Today cards computed from the vault (were hard-coded 18/6/2) | smoke → `the Today cards count the vault, not a fixed number` | done |
+| 45 | 301 inline hex utilities → theme tokens; bridge deleted | smoke → axe clean on 8 themes | done |
+| 46 | CSV export of the ledger | smoke → `the ledger exports as CSV` (real download) | done |
+| 47 | Reminder snooze 15 m / 1 h / tomorrow, with undo | smoke → `a reminder can be snoozed` | done |
+| 48 | `prefers-reduced-motion`, live search count, 320 px check | smoke → `no horizontal overflow at 320px` | done |
 
 ## 2. Left — blocked on a human or a credential
 
@@ -62,6 +67,7 @@ _Updated: 29 November 2026 · release 1.3.0 · 65 tracked files_
 | B2 | Repo description, homepage, topics | `gh api -X PATCH repos/…` → `403 Resource not accessible by integration` | You | Settings → edit Description + Website + Topics |
 | B3 | Install prompt on real devices | No iOS/Android hardware here; headless Chromium only | You | Open on a phone, Add to Home Screen, report what renders |
 | B4 | Real screen-reader pass | No screen reader in this sandbox | You | VoiceOver / NVDA over Today → Ledger → Search |
+| B5 | Second host (Netlify mirror) | Four Netlify sites exist, none is TaskMeet; the deploy tool needs a site id and says a new site must be confirmed by you | You | Reply "new Netlify site" or give a site id |
 
 ## 3. Left — mine to do, not yet done
 

@@ -1,5 +1,46 @@
 # Changelog
 
+## 1.4.0 — 29 November 2026
+
+Fourth batch: the last inline colours became tokens, the Today cards stopped
+lying, and the small things a daily user misses.
+
+### Fixed
+
+- **The Today cards were hard-coded.** "18 decisions", "6 open threads", "2 needs
+  a look" and the sidebar badge were written into the markup, so they read the same
+  on an empty vault as on a full one. They are computed now, from the vault, on every
+  change — and the "needs a look" count is the overdue reviews plus the entries
+  marked as needing attention.
+- **301 inline hex utilities became theme tokens.** Text, background and border
+  colours now come from `--color-text`, `--color-muted`, `--color-primary`,
+  `--color-accent`, `--color-line`, plus new `--color-danger`, `--color-warn` and
+  `--color-warn-soft` that the dark themes answer for themselves. The attribute-
+  selector bridge that made dark themes readable in 1.3.0 is gone, because nothing
+  needs it now.
+- **Text on the accent surface** measured 3.93–4.13:1 across themes; it now uses an
+  `.on-accent` label token, so every theme clears 4.5:1.
+
+### Added
+
+- **CSV export of the ledger** — id, title, status, recorded, source, confidence,
+  health, review date, supersede chain, open follow-ups, rationale. RFC 4180 quoting
+  and CRLF rows.
+- **Reminder snooze** — 15 minutes, an hour, or tomorrow, from the notifications
+  sheet, with undo.
+- **`prefers-reduced-motion` support**: view transitions and the atmosphere layer
+  are switched off when the system asks for less motion.
+- **A search result count in a live region** (`role="status"`), so a screen reader
+  hears "3 results for okta" instead of the whole result list being re-announced.
+- A 320 px viewport check in the browser suite.
+
+### Verified
+
+- `node tests/test.mjs` — 56 checks.
+- `node scripts/smoke.mjs` — 56 checks (6 new: live stats, CSV download, snooze,
+  search status, 320 px, plus the axe audits).
+- axe clean on eight themes and six views.
+
 ## 1.3.0 — 29 November 2026
 
 Third batch: accessibility became something the build measures, the search index

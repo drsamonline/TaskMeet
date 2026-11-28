@@ -134,25 +134,6 @@ body[data-mood="night"] .bg-white {
   color: #e7eee9
 }
 
-/* Inline utility colours in the templates are light-theme hexes, so on a dark
-   theme they stayed light under light text (1.1:1). These attribute selectors
-   catch every class of the form bg-[#f...] / bg-[#e...] and repaint it as the
-   dark surface. They are a bridge, not the destination: the durable fix is to
-   express these as tokens (ENHANCEMENTS K8). */
-body[data-mood="night"] [class*="bg-[#f"],
-body[data-mood="night"] [class*="bg-[#e"],
-body[data-mood="galaxy"] [class*="bg-[#f"],
-body[data-mood="galaxy"] [class*="bg-[#e"],
-body[data-mood="cyberpunk"] [class*="bg-[#f"],
-body[data-mood="cyberpunk"] [class*="bg-[#e"],
-body[data-mood="gamer"] [class*="bg-[#f"],
-body[data-mood="gamer"] [class*="bg-[#e"],
-body[data-mood="aurora"] [class*="bg-[#f"],
-body[data-mood="aurora"] [class*="bg-[#e"] {
-  background-color: color-mix(in srgb, var(--color-surface) 92%, var(--color-bg)) !important;
-  border-color: var(--color-line) !important;
-}
-
 body[data-mood="night"] input,
 body[data-mood="night"] textarea {
   background-color: #202925 !important;

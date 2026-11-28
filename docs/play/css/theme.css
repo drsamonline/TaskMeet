@@ -11,6 +11,11 @@
   --color-line: #e5eae4;
   --color-accent: #eaf3ed;
   --color-amber: #b77a28;
+  /* Semantic colours get their own tokens so a dark theme can answer them, rather
+     than every template carrying a hex that only works on paper. */
+  --color-danger: #a8402f;
+  --color-warn: #96601c;
+  --color-warn-soft: #fbf2e6;
   /* Symbol faces are listed after the brand faces on purpose: the self-hosted
      latin subset has no glyph for the interface marks this app uses (⌃ ✎ ⌘ ⚙).
      Without a symbol fallback those render as empty boxes on a machine whose

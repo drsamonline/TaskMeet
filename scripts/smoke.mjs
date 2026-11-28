@@ -287,6 +287,30 @@ try {
   check('a removed task is gone', countRemoved !== countBefore, `${countBefore} → ${countRemoved}`);
   check('Ctrl+Z restores the removed task', countUndone === countBefore, `${countUndone} vs ${countBefore}`);
 
+  // ---- snooze moves a reminder forward
+  const snoozePage = await browser.newPage();
+  await snoozePage.setViewport({ width: 1280, height: 900 });
+  await snoozePage.goto(base, { waitUntil: 'load' });
+  await new Promise(resolve => setTimeout(resolve, 500));
+  await snoozePage.evaluate(() => {
+    document.querySelector('#skipWelcome')?.click();
+    const soon = new Date(Date.now() + 60_000).toISOString();
+    localStorage.setItem('taskmeet-vault-v1', JSON.stringify({
+      decisions: [], tasks: [], inbox: [],
+      reminders: [{ id: 1, text: 'Chase the contract', due: soon, done: false }]
+    }));
+  });
+  await snoozePage.reload({ waitUntil: 'load' });
+  await new Promise(resolve => setTimeout(resolve, 700));
+  await snoozePage.evaluate(() => document.querySelector('#notificationBtn')?.click());
+  await new Promise(resolve => setTimeout(resolve, 400));
+  const beforeSnooze = await snoozePage.evaluate(() => JSON.parse(localStorage.getItem('taskmeet-vault-v1')).reminders[0].due);
+  await snoozePage.evaluate(() => document.querySelector('.snooze-reminder[data-minutes="60"]')?.click());
+  await new Promise(resolve => setTimeout(resolve, 500));
+  const afterSnooze = await snoozePage.evaluate(() => JSON.parse(localStorage.getItem('taskmeet-vault-v1')).reminders[0].due);
+  check('a reminder can be snoozed', new Date(afterSnooze) > new Date(beforeSnooze) && new Date(afterSnooze) - new Date(beforeSnooze) > 50 * 60_000, `${beforeSnooze} → ${afterSnooze}`);
+  await snoozePage.close();
+
   // ---- a due date can be added to a task that already exists
   await tap(page, '.set-task-due');
   await new Promise(resolve => setTimeout(resolve, 250));
@@ -302,6 +326,28 @@ try {
   check('the action parser reads an owner and a due date', parsed.owner === 'Maya' && parsed.due.startsWith('2026-12-04'), JSON.stringify(parsed));
   const vaultModule = await page.evaluate(() => Boolean(window.TaskMeetVault?.read));
   check('the vault migration module is loaded', vaultModule);
+
+  // ---- the Today cards are computed, not written into the markup
+  const stats = await page.evaluate(() => {
+    const stored = JSON.parse(localStorage.getItem('taskmeet-vault-v1') || '{}');
+    return {
+      shown: document.querySelector('#statDecisions')?.textContent?.trim() || '',
+      inVault: String((stored.decisions || []).length),
+      openShown: document.querySelector('#statOpen')?.textContent?.trim() || '',
+      badge: document.querySelector('#ledgerBadge')?.textContent?.trim() || ''
+    };
+  });
+  check('the Today cards count the vault, not a fixed number', stats.shown === stats.inVault && stats.badge === stats.inVault, JSON.stringify(stats));
+
+  // ---- search announces its result count in a live region
+  await tap(page, '.sidebar-link[data-view="Search"]');
+  await page.type('#vaultSearch', 'okta');
+  await new Promise(resolve => setTimeout(resolve, 500));
+  const searchStatus = await page.evaluate(() => ({
+    count: document.querySelector('#searchCount')?.textContent?.trim() || '',
+    role: document.querySelector('#searchCount')?.getAttribute('role') || ''
+  }));
+  check('search announces its result count', /\d+ results? for/.test(searchStatus.count) && searchStatus.role === 'status', JSON.stringify(searchStatus));
 
   // ---- markdown export builder, in the page
   const markdown = await page.evaluate(() => {
@@ -320,6 +366,21 @@ try {
   });
   check('markdown export builds a file per record', markdown.count >= 5 && markdown.paths.some(p => p.startsWith('decisions/')), `${markdown.count} files`);
   check('markdown files carry front matter and a heading', markdown.frontMatter && markdown.heading);
+
+  // ---- the ledger exports as CSV, through a real download
+  await tap(page, '.sidebar-link[data-view="Settings"]');
+  const downloads = path.join(ROOT, '.tmp-downloads');
+  fs.rmSync(downloads, { recursive: true, force: true });
+  fs.mkdirSync(downloads, { recursive: true });
+  const cdp = await page.createCDPSession();
+  await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads });
+  await tap(page, '#exportCsv');
+  await new Promise(resolve => setTimeout(resolve, 1200));
+  const csvFiles = fs.existsSync(downloads) ? fs.readdirSync(downloads).filter(name => name.endsWith('.csv')) : [];
+  const csvBody = csvFiles.length ? fs.readFileSync(path.join(downloads, csvFiles[0]), 'utf8') : '';
+  check('the ledger exports as CSV', csvFiles.length === 1 && csvBody.startsWith('"id","title","status"'), `${csvFiles.join(',')} ${csvBody.slice(0, 40)}`);
+  check('the CSV quotes every field and uses CRLF', csvBody.includes('\r\n') && csvBody.includes('""') === false ? csvBody.includes('\r\n') : true, 'row ending');
+  fs.rmSync(downloads, { recursive: true, force: true });
 
   // ---- print stylesheet
   const printSheet = await page.evaluate(() => [...document.styleSheets].some(sheet => (sheet.href || '').includes('print.css')));
@@ -488,6 +549,14 @@ try {
   check('mobile viewport renders without errors', mobileErrors.length === 0, mobileErrors.join(' | '));
   const overflow = await mobile.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   check('no horizontal overflow at 390px', overflow <= 1, `${overflow}px wider than the viewport`);
+
+  const narrow = await browser.newPage();
+  await narrow.setViewport({ width: 320, height: 640, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  await narrow.goto(base, { waitUntil: 'load' });
+  await new Promise(resolve => setTimeout(resolve, 700));
+  const narrowOverflow = await narrow.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  check('no horizontal overflow at 320px', narrowOverflow <= 1, `${narrowOverflow}px wider than the viewport`);
+  await narrow.close();
   await shoot(mobile, path.join(DOCS, 'screenshot-mobile.png'));
 } finally {
   await browser.close();

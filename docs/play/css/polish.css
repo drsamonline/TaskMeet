@@ -810,6 +810,35 @@ body[data-mood] #modalPanel [class*="text-[#a1"] {
   color: color-mix(in srgb, var(--color-muted) 55%, var(--color-text)) !important;
 }
 
+/* Motion is decoration here; the views work without it. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .view-enter,
+  .fade-in,
+  .theme-atmosphere {
+    animation: none !important;
+  }
+}
+
+/* Text on the accent surface. Primary and muted both measure just under 4.5:1
+   against --color-accent (3.93-4.13 across themes), so the accent gets its own
+   label: the text token, and a softened version of it for secondary lines. */
+.on-accent {
+  color: var(--color-text);
+}
+
+.on-accent-soft {
+  color: color-mix(in srgb, var(--color-text) 78%, var(--color-accent));
+}
+
 /* Nav links had no colour of their own, so they inherited whatever painted the
    sidebar. On the night theme that was the light theme's ink: #202925 text on a
    #232c28 sidebar, 1.05:1 — invisible, and 21 axe violations. Pinned to the token. */
