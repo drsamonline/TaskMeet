@@ -11,9 +11,9 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | ID | Enhancement | Why it matters | Effort | Risk | Priority | Status |
 |---|---|---|---|---|---|---|
 | A0 | Reword the footer: it promised "Markdown on disk" with no Markdown export behind it | A false claim in shipped UI is worse than a missing feature | S | Low | P0 | done |
-| A1 | Add real Markdown export (vault → `.md` per note and decision) | Interoperability with every other tool; the footer now says "Exports as text, JSON and calendar", so nothing is claimed that does not exist | M | Low | P1 | open |
-| A2 | Undo stack for destructive actions (dismiss task, delete attachment, mark decision superseded) | Every destructive click is permanent today; the only recovery is a JSON backup | M | Med | P1 | open |
-| A3 | Detect `QuotaExceededError` and offer a recovery path (export now / prune attachments) | Today a full disk gives one generic toast and the write is lost | S | Low | P1 | open |
+| A1 | Add real Markdown export (vault → `.md` per note and decision) | Interoperability with every other tool; shipped in 1.1.0 as `js/markdown.js` | M | Low | P1 | done |
+| A2 | Undo stack for destructive actions (dismiss task, delete attachment, mark decision superseded) | Every destructive click is permanent today; the only recovery is a JSON backup | M | Med | P1 | done |
+| A3 | Detect `QuotaExceededError` and offer a recovery path (export now / prune attachments) | Today a full disk gives one generic toast and the write is lost | S | Low | P1 | done |
 | A4 | Confirm-before-destroy on vault restore shows a diff (what will be lost) | Restore replaces everything behind a single `confirm()` | S | Low | P2 | open |
 | A5 | Migrate IndexedDB database name `daydoc-visual-story` → `taskmeet-media` with a copy step | Legacy name is a migration hazard and leaks the old product name to DevTools users | M | Med | P2 | open |
 | A6 | Attachments: orphan sweep on load (metadata without a blob, blob without metadata) | Half-deleted records accumulate silently | S | Low | P2 | open |
@@ -29,7 +29,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | B3 | Precached "app updated" page shown on first offline navigation after deploy | Users cannot tell an old build from a new one offline | S | Low | P3 | open |
 | B4 | Cache size budget check in CI (fail over 2 MB) | Keeps the offline promise cheap on mobile data | S | Low | P2 | open |
 | B5 | `apple-touch-startup-image` and iOS splash set | iOS shows a white flash on launch from home screen | S | Low | P3 | open |
-| B6 | Shortcuts deep-link handling (`?action=capture`, `?view=decisions`) | The manifest advertises three shortcuts; the app ignores the query string | S | Low | P1 | open |
+| B6 | Shortcuts deep-link handling (`?action=capture`, `?view=decisions`) | The manifest advertises three shortcuts; the app ignores the query string | S | Low | P1 | done |
 
 ## C. Search and retrieval
 
@@ -60,7 +60,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 |---|---|---|---|---|---|---|
 | E1 | Supersede chain view (DR-0015 → DR-0018, what replaced what) | The status field says "Superseded" but the successor is not linked | M | Med | P1 | open |
 | E2 | Overdue check-in badge on the Today view | A review date in the past is invisible until you open the entry | S | Low | P1 | open |
-| E3 | Export a decision thread as Markdown with its evidence inline | Current export is `.txt` and drops attachment names | S | Low | P1 | open |
+| E3 | Export a decision thread as Markdown with its evidence inline | Current export was `.txt` and dropped attachment names | S | Low | P1 | done |
 | E4 | Decision ID allocation safe across two open tabs | `nextDecisionId()` reads in-memory state; two tabs can mint the same DR number | M | Med | P1 | open |
 | E5 | Reorder / sort the ledger (by status, owner, review date) | Newest-first only | S | Low | P2 | open |
 | E6 | Bulk actions (accept several proposals, archive superseded) | One at a time today | M | Med | P3 | open |
@@ -92,7 +92,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 |---|---|---|---|---|---|---|
 | H1 | Markdown export (see A1) and Markdown import | Interoperability with every other tool the user has | M | Med | P0 | open |
 | H2 | CSV export of the decision ledger | Spreadsheet review is a real workflow | S | Low | P2 | open |
-| H3 | Print / PDF stylesheet for a decision thread | `@media print` does not exist; printing gives the app chrome | S | Low | P1 | open |
+| H3 | Print / PDF stylesheet for a decision thread | `@media print` did not exist; printing gave the app chrome | S | Low | P1 | done |
 | H4 | Include attachments in the vault backup (opt-in zip) | Backup today silently omits files | M | Med | P2 | open |
 | H5 | Scheduled automatic local backup (File System Access API) | Manual export is the only backup; people do not do it | L | High | P3 | open |
 | H6 | Merge-import (add a vault to the current one, not replace) | Restore is all-or-nothing | M | Med | P2 | open |
@@ -158,7 +158,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | ID | Enhancement | Why it matters | Effort | Risk | Priority | Status |
 |---|---|---|---|---|---|---|
 | N1 | `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, issue/PR templates | Standard for a public repo | S | Low | P2 | open |
-| N2 | `docs/` landing page link to STATUS and ENHANCEMENTS | The backlog is only reachable from the repo today | S | Low | P1 | open |
+| N2 | `docs/` landing page link to STATUS and ENHANCEMENTS | The backlog was only reachable from the repo | S | Low | P1 | done |
 | N3 | Screenshot set per view (Today, Ledger, Search, Settings, mobile) | README shows one frame | S | Low | P2 | open |
 | N4 | `TERMS.md` if the app is ever offered commercially | Licence is noncommercial today | S | Low | P3 | open |
 | N5 | Architecture note: how the modules fit (app, lens, search, ics, pwa) | The core file is 1,400 lines with no map | M | Low | P2 | open |
@@ -194,6 +194,6 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | P3 | 24 |
 | **Total** | **98** |
 | Blocked on a human | 3 (I8 screen reader, O1 Pages, O2 repo metadata) |
-| Done | 1 (A0) |
+| Done | 8 (A0, A1, A2, A3, B6, E3, H3, N2) |
 
 Counted from this file, not estimated: every row whose first cell matches `[A-P]<n>`. Re-run the count after editing.

@@ -20,10 +20,10 @@ A private workspace where a meeting note becomes a numbered decision, and every 
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-1.0.0-176b55">
+  <img alt="version" src="https://img.shields.io/badge/version-1.1.0-176b55">
   <img alt="no dependencies at runtime" src="https://img.shields.io/badge/runtime%20deps-0-176b55">
   <img alt="network calls" src="https://img.shields.io/badge/network%20calls-0-176b55">
-  <img alt="tests" src="https://img.shields.io/badge/tests-25%20passing-176b55">
+  <img alt="tests" src="https://img.shields.io/badge/tests-81%20passing-176b55">
   <img alt="licence" src="https://img.shields.io/badge/licence-PolyForm%20Noncommercial%201.0.0-176b55">
 </p>
 
@@ -39,7 +39,9 @@ Most note apps stop at capture. TaskMeet is built around what happens after: the
 | **Decide** | Each decision gets an ID, a status (accepted / proposed / superseded), the alternatives you weighed, and a review date. It keeps a link to the note it came from. |
 | **Follow through** | Next steps attach to the decision that created them, so "what happened to that?" has an answer six weeks later. |
 | **Find it again** | A real inverted index over the vault: quoted phrases, prefixes, `type:task` filters, ranked results with the match highlighted. |
-| **Take it with you** | Vault backup as JSON, calendar export as `.ics`, and the whole app as a ZIP. |
+| **Undo anything** | Every destructive change is snapshotted. `Ctrl`/`⌘`+`Z` or the toast restores it, including the vault itself after a restore. |
+| **Print it** | A print stylesheet: the chrome disappears, an open decision thread prints as the document, with a build stamp on the page. |
+| **Take it with you** | Vault backup as JSON, a folder of Markdown with front matter, calendar export as `.ics`, and the whole app as a ZIP. |
 
 ## Where it stands
 
@@ -89,8 +91,8 @@ npm run build:css      # regenerate docs/play/css/tailwind.css after changing cl
 ## Test
 
 ```bash
-npm test               # 25 checks, no dependencies: assets, offline cache, search, calendar
-npm run smoke          # 29 checks in a real browser (needs Chrome + puppeteer-core)
+npm test               # 39 checks, no dependencies: assets, offline cache, search, calendar, markdown, undo
+npm run smoke          # 42 checks in a real browser (needs Chrome + puppeteer-core)
 ```
 
 `npm test` is dependency-free and covers the two defects this repository shipped with: asset paths that only worked at a domain root, and CDN dependencies that broke the offline promise. `npm run smoke` loads the app at a **project subpath** (`/play/`), which is the condition the old paths failed on, then checks rendering, search ranking, the command palette, the service worker, filled-button contrast at 4.5:1, and mobile layout at 390 px. It dismisses the first-run tour the way a new user does before touching anything behind it.
@@ -104,8 +106,8 @@ docs/
     index.html            the app
     manifest.webmanifest  installable, standalone
     sw.js                 precache + offline shell
-    css/                  fonts (self-hosted), tailwind (compiled), app skins
-    js/                   app, search index, calendar writer, pwa, theme art
+    css/                  fonts (self-hosted), tailwind (compiled), print, app skins
+    js/                   app, search index, markdown writer, undo, calendar, pwa, theme art
     js/vendor/jszip.min.js
     fonts/                four woff2 files, latin subset
     icons/                svg + 192/512/maskable png

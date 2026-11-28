@@ -14,6 +14,10 @@
   let reminderTimer;
   let previousFocus = null;
   let searchIndex = null;
+  let undo = null;
+  let storageErrorShown = false;
+  // Blobs whose metadata was removed but whose record is still undoable.
+  const pendingBlobDeletes = new Map();
   const storyObjectUrls = new Set();
 
   const initialState = {
@@ -100,16 +104,227 @@
   state.mood = THEME_ALIASES[state.mood] || (availableThemes.includes(state.mood) ? state.mood : 'garden');
   state.features = { decisions: true, tasks: true, story: true, attachments: true, reminders: true, ...(state.features || {}) };
 
+  if (window.TaskMeetUndo) {
+    undo = window.TaskMeetUndo.create({
+      limit: 25,
+      capture: () => JSON.stringify(state),
+      restore: data => applySnapshot(data)
+    });
+  }
+
   function save() {
     searchIndex = null; // the vault changed; rebuilt lazily on the next query
     try {
       const payload = JSON.stringify(state);
       localStorage.setItem(STORAGE_KEY, payload);
       localStorage.setItem(LEGACY_STORAGE_KEY, payload);
-    } catch (_) {
-      notify('Could not save locally. Check this browser’s storage settings.');
+    } catch (error) {
+      handleStorageError(error);
     }
     scheduleReminderCheck();
+  }
+
+  function isQuotaError(error) {
+    if (!error) return false;
+    return error.name === 'QuotaExceededError' ||
+      error.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+      error.code === 22 ||
+      error.code === 1014;
+  }
+
+  async function storageEstimate() {
+    try {
+      if (!navigator.storage?.estimate) return null;
+      const { usage, quota } = await navigator.storage.estimate();
+      if (!Number.isFinite(usage) || !Number.isFinite(quota) || quota <= 0) return null;
+      return { usage, quota, percent: Math.round((usage / quota) * 100) };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  // A full disk used to produce one toast and lose the write. Now it says how
+  // full the disk is and offers the two things that actually help: take a copy
+  // out, or free the space the attachments are holding.
+  async function handleStorageError(error) {
+    if (!isQuotaError(error)) {
+      notify('Could not save locally. Check this browser’s storage settings.');
+      return;
+    }
+    if (storageErrorShown) {
+      notify('Still out of space. Export a backup, then remove attachments.');
+      return;
+    }
+    storageErrorShown = true;
+    const estimate = await storageEstimate();
+    const media = state.storyMedia || [];
+    const mediaBytes = media.reduce((sum, item) => sum + (Number(item.size) || 0), 0);
+    openModal('This browser is out of space', `<p class="mt-0 text-[11px] leading-relaxed text-[#77827a]">The change you just made could not be saved. Nothing already saved was lost.</p><div class="mt-3 rounded-xl border border-[#e7ece6] p-3 text-[11px]"><div class="flex justify-between"><span class="text-[#87918a]">Stored by this app</span><strong>${estimate ? formatBytes(estimate.usage) : 'Unknown'}</strong></div>${estimate ? `<div class="mt-1 flex justify-between"><span class="text-[#87918a]">Browser allowance</span><strong>${formatBytes(estimate.quota)} · ${estimate.percent}% used</strong></div>` : ''}<div class="mt-1 flex justify-between"><span class="text-[#87918a]">Attachments</span><strong>${media.length} file${media.length === 1 ? '' : 's'} · ${formatBytes(mediaBytes)}</strong></div></div><p class="mt-3 text-[11px] text-[#77827a]">Export a backup first — it is the only copy that survives clearing site data.</p><div class="flex flex-wrap gap-2"><button id="storageExportBackup" type="button" class="rounded-lg bg-[#176b55] px-3 py-2 text-[11px] font-semibold text-white">Download backup</button>${media.length ? '<button id="storagePrune" type="button" class="rounded-lg border border-[#dfe6df] px-3 py-2 text-[11px] font-semibold text-[#9a6259]">Remove attachments</button>' : ''}<button id="storageDismiss" type="button" class="rounded-lg border border-[#dfe6df] px-3 py-2 text-[11px] font-semibold text-[#287457]">Not now</button></div>`);
+    $('#storageExportBackup').onclick = () => { downloadVaultBackup(); storageErrorShown = false; closeModal(); };
+    $('#storageDismiss').onclick = () => { storageErrorShown = false; closeModal(); };
+    const prune = $('#storagePrune');
+    if (prune) prune.onclick = async () => {
+      remember('Attachments removed to free space');
+      const ids = media.map(item => item.id);
+      state.storyMedia = [];
+      await Promise.all(ids.map(id => deleteStoryMedia(id).catch(() => {})));
+      save();
+      storageErrorShown = false;
+      closeModal();
+      renderStoryMedia();
+      renderStoryPreview();
+      notify(`${ids.length} attachment${ids.length === 1 ? '' : 's'} removed. Undo restores the entries, not the files.`);
+    };
+  }
+
+  function remember(label) {
+    if (undo) undo.snapshot(label);
+  }
+
+  function applySnapshot(data) {
+    try {
+      state = JSON.parse(data);
+    } catch (_) {
+      notify('Could not restore the previous state.');
+      return;
+    }
+    // A restored attachment is back in the list, so its file must not be deleted.
+    pendingBlobDeletes.forEach(timer => window.clearTimeout(timer));
+    pendingBlobDeletes.clear();
+    save();
+    const view = $('#crumb')?.textContent?.trim() || 'Today';
+    bindView(['Today', 'Decisions', 'Inbox', 'Story', 'Search', 'Settings'].includes(view) ? view : 'Today');
+    renderTasks();
+    renderRadar();
+    renderDecisionConnection();
+    renderNotificationBadge();
+  }
+
+  function applyUndo() {
+    if (!undo || !undo.size()) {
+      notify('Nothing to undo.');
+      return;
+    }
+    const label = undo.undo();
+    if (label) notify(`Undone: ${label.toLowerCase()}.`);
+  }
+
+  async function ensureJSZip() {
+    if (window.JSZip) return window.JSZip;
+    await new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = new URL('js/vendor/jszip.min.js', document.baseURI).href;
+      script.onload = resolve;
+      script.onerror = () => reject(new Error('ZIP support could not be loaded from this device.'));
+      document.head.append(script);
+    });
+    return window.JSZip;
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  function downloadVaultBackup() {
+    const backup = { format: 'taskmeet-vault', version: 1, exportedAt: new Date().toISOString(), data: state };
+    downloadBlob(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }), `taskmeet-vault-${new Date().toISOString().slice(0, 10)}.json`);
+    notify('Vault backup downloaded. Keep it somewhere safe.');
+  }
+
+  // Markdown is the one format every other tool can read, so the vault goes out
+  // as a folder of .md files with front matter. If the ZIP library is missing,
+  // one concatenated file is still better than nothing.
+  async function exportMarkdown() {
+    if (!window.TaskMeetMarkdown) {
+      notify('Markdown export is unavailable in this browser.');
+      return;
+    }
+    const { files, count, root } = window.TaskMeetMarkdown.build(state);
+    if (!count) {
+      notify('Nothing to export yet.');
+      return;
+    }
+    const stamp = new Date().toISOString().slice(0, 10);
+    try {
+      await ensureJSZip();
+      const zip = new window.JSZip();
+      files.forEach(file => zip.file(`${root}/${file.path}`, file.text));
+      const blob = await zip.generateAsync({ type: 'blob' });
+      downloadBlob(blob, `taskmeet-markdown-${stamp}.zip`);
+      notify(`${files.length} Markdown files exported.`);
+    } catch (error) {
+      const joined = files.map(file => `<!-- ${file.path} -->\n\n${file.text}`).join('\n\n---\n\n');
+      downloadBlob(new Blob([joined], { type: 'text/markdown;charset=utf-8' }), `taskmeet-export-${stamp}.md`);
+      notify('ZIP unavailable, so the vault was exported as one Markdown file.');
+    }
+  }
+
+  // Printing: the app chrome is noise on paper, and when an entry is open that
+  // entry is the whole document.
+  function printDocument(scope) {
+    document.body.dataset.printedAt = new Date().toLocaleString();
+    document.body.classList.add('printing');
+    if (scope === 'modal') document.body.classList.add('printing-modal');
+    const cleanup = () => {
+      document.body.classList.remove('printing', 'printing-modal');
+      window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+    window.print();
+    setTimeout(cleanup, 2000);
+  }
+
+  // The manifest advertises three shortcuts; until now the query string they
+  // produce was ignored.
+  function applyDeepLink() {
+    let params;
+    try {
+      params = new URLSearchParams(window.location.search);
+    } catch (_) {
+      return;
+    }
+    const views = { today: 'Today', decisions: 'Decisions', ledger: 'Decisions', inbox: 'Inbox', story: 'Story', search: 'Search', settings: 'Settings' };
+    const wanted = views[String(params.get('view') || '').toLowerCase()];
+    const action = String(params.get('action') || '').toLowerCase();
+    let handled = false;
+    if (wanted) {
+      const link = $(`.sidebar-link[data-view="${wanted}"]`);
+      if (link) { link.click(); handled = true; }
+    }
+    if (action === 'capture') { capture(); handled = true; }
+    if (handled && window.history?.replaceState) {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+  }
+
+  function offerRestoreUndo() {
+    let previous = null;
+    try {
+      previous = sessionStorage.getItem('taskmeet-pre-restore');
+      sessionStorage.removeItem('taskmeet-pre-restore');
+    } catch (_) {
+      return;
+    }
+    if (!previous) return;
+    notify('Vault restored. The previous vault is still available.', {
+      action: 'Undo restore',
+      onAction: () => {
+        try {
+          localStorage.setItem(STORAGE_KEY, previous);
+        } catch (_) {
+          notify('Could not write the previous vault back.');
+          return;
+        }
+        window.location.reload();
+      }
+    });
   }
 
   function escapeHTML(value) {
@@ -468,12 +683,20 @@
       const item = state.storyMedia.find(media => media.id === input.dataset.id);
       if (item) { item.caption = input.value.trim(); save(); }
     });
-    $$('.remove-story-media', grid).forEach(button => button.onclick = async () => {
+    $$('.remove-story-media', grid).forEach(button => button.onclick = () => {
       const id = button.dataset.id;
+      const removed = state.storyMedia.find(item => item.id === id);
+      remember('Keepsake removed');
       state.storyMedia = state.storyMedia.filter(item => item.id !== id);
-      try { await deleteStoryMedia(id); } catch (_) { /* Metadata can still be removed. */ }
       save(); renderStoryMedia(); renderStoryPreview();
-      notify('Keepsake removed from your story.');
+      // Hold the file for the undo window: deleting it immediately made "Undo"
+      // restore a row pointing at nothing.
+      const timer = window.setTimeout(() => {
+        pendingBlobDeletes.delete(id);
+        deleteStoryMedia(id).catch(() => {});
+      }, 60_000);
+      pendingBlobDeletes.set(id, timer);
+      notify(`${removed?.name || 'Keepsake'} removed. Undo keeps the file; after a minute it is deleted.`, { action: 'Undo', onAction: applyUndo });
     });
     $$('.move-story-media', grid).forEach(button => button.onclick = () => {
       const index = state.storyMedia.findIndex(item => item.id === button.dataset.id);
@@ -580,20 +803,22 @@
            const linkedTasks = state.tasks.filter(task => task.decisionId === d[0]);
       const linkedNote = meta.sourceNoteId ? state.inbox.find(note => note.id === meta.sourceNoteId) : null;
      const tasksMarkup = linkedTasks.length ? linkedTasks.map(task => `<div class="flex items-center justify-between gap-2 border-t border-[#edf0ec] py-2 text-[11px]"><span>${escapeHTML(task.text)}${task.owner ? ` <span class="text-[#87918a]">· ${escapeHTML(task.owner)}</span>` : ''}</span><span class="text-[9px] ${task.done ? 'text-[#49805e]' : 'text-[#a97835]'}">${task.done ? 'Done' : 'Open'}</span></div>`).join('') : '<p class="text-[10px] text-[#87918a]">No linked follow-up yet.</p>';
-     openModal(d[1], `<div class="flex items-center justify-between mb-4"><span class="font-mono text-[11px] text-[#6e8c79]">${escapeHTML(d[0])}</span><span class="text-[10px] px-2 py-1 rounded-full bg-[#eaf4ed] text-[#49805e]">${escapeHTML(d[2])}</span></div><div class="grid grid-cols-2 gap-3 mb-4"><div class="bg-[#f7f9f6] rounded-lg p-3"><div class="text-[9px] uppercase tracking-wider text-[#99a39b]">Recorded</div><div class="text-[11px] mt-1">${escapeHTML(d[3])}</div></div><div class="bg-[#f7f9f6] rounded-lg p-3"><div class="text-[9px] uppercase tracking-wider text-[#99a39b]">Confidence</div><div class="text-[11px] mt-1">${escapeHTML(meta.confidence || 'Confirmed')}</div></div></div><p class="text-[12px] leading-relaxed text-[#536057]">${escapeHTML(d[5])}</p>${meta.alternatives ? `<div class="mt-3 rounded-lg bg-[#f7f9f6] p-3"><div class="text-[9px] uppercase tracking-wider text-[#99a39b]">Alternatives considered</div><p class="text-[11px] mt-1 mb-0">${escapeHTML(meta.alternatives)}</p></div>` : ''}${linkedNote ? `<button type="button" id="openDecisionSource" class="mt-3 text-[10px] text-[#287457] font-semibold">Open source meeting note →</button>` : ''}<div class="mt-2 flex flex-wrap gap-3"><button type="button" id="searchDecisionContext" class="text-[10px] font-semibold text-[#287457]">Find related context</button><button type="button" id="exportDecisionThread" class="text-[10px] font-semibold text-[#287457]">Export this thread</button></div><div class="mt-4 rounded-xl border border-[#e7ece7] p-3"><div class="flex items-center justify-between gap-2"><h3 class="m-0 text-[11px] font-semibold">Follow-through</h3><span class="text-[9px] text-[#87918a]">${linkedTasks.filter(task => !task.done).length} open</span></div>${tasksMarkup}<button type="button" id="linkDecisionTask" class="mt-2 text-[10px] font-semibold text-[#287457]">+ Link a next step</button></div><div class="mt-4 grid gap-3 sm:grid-cols-2"><label class="text-[10px] font-semibold">Check-in<select id="decisionHealth" class="mt-1 block w-full rounded-lg border border-[#dfe6df] bg-white px-2 py-2 text-[11px]"><option ${meta.health !== 'Needs attention' ? 'selected' : ''}>On track</option><option ${meta.health === 'Needs attention' ? 'selected' : ''}>Needs attention</option></select></label><label class="text-[10px] font-semibold">Review date<input id="decisionReviewDue" type="date" value="${escapeHTML(meta.reviewDue || '')}" class="mt-1 block w-full rounded-lg border border-[#dfe6df] bg-white px-2 py-2 text-[11px]"></label></div>${attachmentMarkup('decision', d[0])}${filePicker('decisionDetailFiles', 'Attach evidence')}<div class="flex flex-wrap gap-2 mt-4"><button id="saveDecisionCheckin" class="rounded-lg border border-[#dfe6df] px-3 py-2 text-[10px] font-semibold text-[#287457]">Save check-in</button>${d[2] === 'Proposed' ? '<button id="approveDecision" class="rounded-lg bg-[#176b55] text-white px-3 py-2 text-[10px] font-semibold">Accept decision</button>' : ''}</div>`);
+     openModal(d[1], `<div class="flex items-center justify-between mb-4"><span class="font-mono text-[11px] text-[#6e8c79]">${escapeHTML(d[0])}</span><span class="text-[10px] px-2 py-1 rounded-full bg-[#eaf4ed] text-[#49805e]">${escapeHTML(d[2])}</span></div><div class="grid grid-cols-2 gap-3 mb-4"><div class="bg-[#f7f9f6] rounded-lg p-3"><div class="text-[9px] uppercase tracking-wider text-[#99a39b]">Recorded</div><div class="text-[11px] mt-1">${escapeHTML(d[3])}</div></div><div class="bg-[#f7f9f6] rounded-lg p-3"><div class="text-[9px] uppercase tracking-wider text-[#99a39b]">Confidence</div><div class="text-[11px] mt-1">${escapeHTML(meta.confidence || 'Confirmed')}</div></div></div><p class="text-[12px] leading-relaxed text-[#536057]">${escapeHTML(d[5])}</p>${meta.alternatives ? `<div class="mt-3 rounded-lg bg-[#f7f9f6] p-3"><div class="text-[9px] uppercase tracking-wider text-[#99a39b]">Alternatives considered</div><p class="text-[11px] mt-1 mb-0">${escapeHTML(meta.alternatives)}</p></div>` : ''}${linkedNote ? `<button type="button" id="openDecisionSource" class="mt-3 text-[10px] text-[#287457] font-semibold">Open source meeting note →</button>` : ''}<div class="mt-2 flex flex-wrap gap-3"><button type="button" id="searchDecisionContext" class="text-[10px] font-semibold text-[#287457]">Find related context</button><button type="button" id="exportDecisionThread" class="text-[10px] font-semibold text-[#287457]">Export this thread</button><button type="button" id="printDecisionThread" class="text-[10px] font-semibold text-[#287457]">Print this thread</button></div><div class="mt-4 rounded-xl border border-[#e7ece7] p-3"><div class="flex items-center justify-between gap-2"><h3 class="m-0 text-[11px] font-semibold">Follow-through</h3><span class="text-[9px] text-[#87918a]">${linkedTasks.filter(task => !task.done).length} open</span></div>${tasksMarkup}<button type="button" id="linkDecisionTask" class="mt-2 text-[10px] font-semibold text-[#287457]">+ Link a next step</button></div><div class="mt-4 grid gap-3 sm:grid-cols-2"><label class="text-[10px] font-semibold">Check-in<select id="decisionHealth" class="mt-1 block w-full rounded-lg border border-[#dfe6df] bg-white px-2 py-2 text-[11px]"><option ${meta.health !== 'Needs attention' ? 'selected' : ''}>On track</option><option ${meta.health === 'Needs attention' ? 'selected' : ''}>Needs attention</option></select></label><label class="text-[10px] font-semibold">Review date<input id="decisionReviewDue" type="date" value="${escapeHTML(meta.reviewDue || '')}" class="mt-1 block w-full rounded-lg border border-[#dfe6df] bg-white px-2 py-2 text-[11px]"></label></div>${attachmentMarkup('decision', d[0])}${filePicker('decisionDetailFiles', 'Attach evidence')}<div class="flex flex-wrap gap-2 mt-4"><button id="saveDecisionCheckin" class="rounded-lg border border-[#dfe6df] px-3 py-2 text-[10px] font-semibold text-[#287457]">Save check-in</button>${d[2] === 'Proposed' ? '<button id="approveDecision" class="rounded-lg bg-[#176b55] text-white px-3 py-2 text-[10px] font-semibold">Accept decision</button>' : ''}</div>`);
            $('#openDecisionSource')?.addEventListener('click', () => { closeModal(); noteDetail(state.inbox.indexOf(linkedNote)); });
       $('#searchDecisionContext')?.addEventListener('click', () => searchDecisionContext(d));
       $('#exportDecisionThread')?.addEventListener('click', () => exportDecisionThread(d, linkedNote, linkedTasks));
+      $('#printDecisionThread')?.addEventListener('click', () => printDocument('modal'));
       $('#linkDecisionTask')?.addEventListener('click', () => openFollowup(i));
      $('#saveDecisionCheckin')?.addEventListener('click', () => { meta.health = $('#decisionHealth').value; meta.reviewDue = $('#decisionReviewDue').value; save(); closeModal(); renderLedger(); renderRadar(); notify('Decision check-in saved.'); });
      $('#decisionDetailFiles').onchange = async event => { try { await storeFiles(event.target.files, 'decision', d[0]); closeModal(); decisionDetail(i); } catch (error) { notify(error.message || 'Could not attach files.'); } };
     $('#approveDecision')?.addEventListener('click', () => {
+      remember('Decision accepted');
       d[2] = 'Accepted';
       save();
       closeModal();
       renderLedger();
       renderRadar();
-      notify('Decision accepted and added to your ledger.');
+      notify('Decision accepted and added to your ledger.', { action: 'Undo', onAction: applyUndo });
     });
   }
 
@@ -645,33 +870,22 @@
      });
        $$('.dismiss-item', box).forEach(b => b.onclick = () => {
         const index = Number(b.dataset.index);
-        const [note] = state.inbox.splice(index, 1);
-        if (!note) return;
+        if (!state.inbox[index]) return;
+        remember('Inbox item dismissed');
+        state.inbox.splice(index, 1);
        save();
        renderInbox();
-       notify('Inbox item dismissed.', { action: 'Undo', onAction: () => { state.inbox.splice(Math.min(index, state.inbox.length), 0, note); save(); renderInbox(); } });
+       notify('Inbox item dismissed.', { action: 'Undo', onAction: applyUndo });
      });
     $('#inboxCapture')?.addEventListener('click', capture);
   }
 
   function exportDecisionThread(decision, sourceNote, linkedTasks) {
-    const meta = decision[6] || {};
-    const lines = [
-      `Decision thread · ${decision[0]}`,
-      `Title: ${decision[1]}`,
-      `Status: ${decision[2]} · Recorded: ${decision[3]}`,
-      `Source: ${decision[4] || 'Not recorded'}`,
-      '', 'Rationale:', decision[5] || 'No rationale recorded.',
-      '', 'Alternatives considered:', meta.alternatives || 'None recorded.',
-      '', 'Source note:', sourceNote?.text || 'No linked source note.',
-      '', 'Follow-ups:', ...(linkedTasks.length ? linkedTasks.map(task => `- [${task.done ? 'x' : ' '}] ${task.text}${task.owner ? ` (Owner: ${task.owner})` : ''}${task.waitingOn ? ` (Waiting on: ${task.waitingOn})` : ''}${task.due ? ` (Due: ${task.due})` : ''}`) : ['- No linked follow-ups.'])
-    ];
-    const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url; link.download = `${decision[0].toLowerCase()}-thread.txt`;
-    document.body.append(link); link.click(); link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-    notify('Decision thread exported as a text file.');
+    const markdown = window.TaskMeetMarkdown
+      ? window.TaskMeetMarkdown.thread(decision, linkedTasks, sourceNote)
+      : [decision[1], decision[5]].filter(Boolean).join('\n\n');
+    downloadBlob(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }), `${decision[0].toLowerCase()}-thread.md`);
+    notify('Decision thread exported as Markdown.');
   }
 
   function searchDecisionContext(decision) {
@@ -790,22 +1004,15 @@
   function bindVaultBackup() {
     const section = document.createElement('section');
     section.className = 'rounded-2xl bg-white border border-[#e7ebe6] p-5 lg:col-span-2';
-    section.innerHTML = '<h2 class="m-0 font-heading text-[15px] font-bold">Vault backup</h2><p class="mt-1 text-[10px] text-[#8c978e]">Export or restore your notes, decisions, tasks, and preferences. Attachments are stored separately in this browser and are not included.</p><div class="mt-3 flex flex-wrap gap-2"><button id="exportVault" type="button" class="rounded-lg bg-[#176b55] px-3 py-2 text-[11px] font-semibold text-white">Download backup</button><button id="importVault" type="button" class="rounded-lg border border-[#dfe6df] px-3 py-2 text-[11px] font-semibold text-[#287457]">Restore backup</button><input id="vaultBackupFile" type="file" accept="application/json,.json" class="sr-only" aria-label="Choose a TaskMeet backup"></div><div class="mt-4 border-t border-[#edf0ec] pt-4"><h3 class="m-0 text-[12px] font-semibold">Calendar</h3><p class="mt-1 mb-2 text-[10px] text-[#8c978e]">Open reminders and decision review dates as an .ics file. Import it into Google Calendar, Apple Calendar, or Outlook — the file is built on this device.</p><div class="flex flex-wrap gap-2"><button id="exportCalendar" type="button" class="rounded-lg border border-[#dfe6df] px-3 py-2 text-[11px] font-semibold text-[#287457]">Export calendar (.ics)</button><button id="installApp" type="button" hidden class="rounded-lg border border-[#dfe6df] px-3 py-2 text-[11px] font-semibold text-[#287457]">Install as an app</button></div><p id="offlineStatus" class="mt-2 mb-0 text-[10px] text-[#8c978e]"></p></div>';
+    section.innerHTML = '<h2 class="m-0 font-heading text-[15px] font-bold">Vault backup</h2><p class="mt-1 text-[10px] text-[#8c978e]">Export or restore your notes, decisions, tasks, and preferences. Attachments are stored separately in this browser and are not included.</p><div class="mt-3 flex flex-wrap gap-2"><button id="exportVault" type="button" class="rounded-lg bg-[#176b55] px-3 py-2 text-[11px] font-semibold text-white">Download backup</button><button id="importVault" type="button" class="rounded-lg border border-[#dfe6df] px-3 py-2 text-[11px] font-semibold text-[#287457]">Restore backup</button><input id="vaultBackupFile" type="file" accept="application/json,.json" class="sr-only" aria-label="Choose a TaskMeet backup"></div><div class="mt-4 border-t border-[#edf0ec] pt-4"><h3 class="m-0 text-[12px] font-semibold">Markdown</h3><p class="mt-1 mb-2 text-[10px] text-[#8c978e]">One .md file per decision and per note, plus a tasks and reminders index, with the structured fields in front matter. A ZIP, built on this device.</p><div class="flex flex-wrap gap-2"><button id="exportMarkdown" type="button" class="rounded-lg border border-[#dfe6df] px-3 py-2 text-[11px] font-semibold text-[#287457]">Export Markdown (.zip)</button><button id="printView" type="button" class="rounded-lg border border-[#dfe6df] px-3 py-2 text-[11px] font-semibold text-[#287457]">Print this view</button></div></div><div class="mt-4 border-t border-[#edf0ec] pt-4"><h3 class="m-0 text-[12px] font-semibold">Calendar</h3><p class="mt-1 mb-2 text-[10px] text-[#8c978e]">Open reminders and decision review dates as an .ics file. Import it into Google Calendar, Apple Calendar, or Outlook — the file is built on this device.</p><div class="flex flex-wrap gap-2"><button id="exportCalendar" type="button" class="rounded-lg border border-[#dfe6df] px-3 py-2 text-[11px] font-semibold text-[#287457]">Export calendar (.ics)</button><button id="installApp" type="button" hidden class="rounded-lg border border-[#dfe6df] px-3 py-2 text-[11px] font-semibold text-[#287457]">Install as an app</button></div><p id="offlineStatus" class="mt-2 mb-0 text-[10px] text-[#8c978e]"></p><p id="storageUsage" class="mt-1 mb-0 text-[10px] text-[#8c978e]"></p></div>';
     const settingsGrid = $('#alternateView .max-w-\\[820px\\]');
     if (!settingsGrid || $('#exportVault')) return;
     settingsGrid.append(section);
-    $('#exportVault').onclick = () => {
-      const backup = { format: 'taskmeet-vault', version: 1, exportedAt: new Date().toISOString(), data: state };
-      const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }));
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `taskmeet-vault-${new Date().toISOString().slice(0, 10)}.json`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      notify('Vault backup downloaded. Keep it somewhere safe.');
-    };
+    $('#exportVault').onclick = downloadVaultBackup;
     $('#importVault').onclick = () => $('#vaultBackupFile').click();
     $('#exportCalendar').onclick = exportCalendar;
+    $('#exportMarkdown').onclick = exportMarkdown;
+    $('#printView').onclick = () => printDocument('view');
     const installButton = $('#installApp');
     const offlineStatus = $('#offlineStatus');
     const paintOffline = () => {
@@ -825,6 +1032,15 @@
       document.addEventListener('taskmeet-installable', reveal);
     }
     paintOffline();
+    const storageLine = $('#storageUsage');
+    if (storageLine) {
+      storageEstimate().then(estimate => {
+        const media = (state.storyMedia || []).reduce((sum, item) => sum + (Number(item.size) || 0), 0);
+        storageLine.textContent = estimate
+          ? `${formatBytes(estimate.usage)} of ${formatBytes(estimate.quota)} used (${estimate.percent}%) · attachments ${formatBytes(media)}`
+          : `Attachments ${formatBytes(media)} · this browser does not report its storage allowance.`;
+      });
+    }
     $('#vaultBackupFile').onchange = async event => {
       const file = event.target.files?.[0];
       if (!file) return;
@@ -836,6 +1052,10 @@
           throw new Error('This file does not look like a valid TaskMeet backup.');
         }
         if (!window.confirm('Restore this backup? It replaces the notes and preferences currently saved in this browser.')) return;
+        // Keep the outgoing vault for this tab, so a wrong restore is not final.
+        try {
+          sessionStorage.setItem('taskmeet-pre-restore', JSON.stringify(state));
+        } catch (_) { /* No undo across the reload if session storage is full. */ }
         localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
         location.reload();
       } catch (error) {
@@ -1086,22 +1306,13 @@
       $('.task-title', row).textContent = task.text || 'Untitled task';
               if (task.done) $('.task-title', row).classList.add('line-through', 'opacity-60');
        $('input', row).onchange = event => {
-         const wasDone = task.done;
+         remember(event.target.checked ? 'Task completed' : 'Task reopened');
          task.done = event.target.checked;
          state.reminders.forEach(reminder => {
            if (reminder.taskId === task.id) reminder.done = task.done;
          });
          save(); renderTasks(); renderRadar(); renderDecisionConnection();
-                  notify(task.done ? 'Task completed.' : 'Task reopened.', {
-           action: 'Undo',
-           onAction: () => {
-             task.done = wasDone;
-             state.reminders.forEach(reminder => {
-               if (reminder.taskId === task.id) reminder.done = wasDone;
-             });
-             save(); renderTasks(); renderRadar(); renderDecisionConnection(); renderNotificationBadge();
-           }
-         });
+                  notify(task.done ? 'Task completed.' : 'Task reopened.', { action: 'Undo', onAction: applyUndo });
       };
              $('.toggle-task-waiting', row).onclick = () => {
          if (task.waitingOn) { task.waitingOn = ''; save(); renderTasks(); notify('Waiting status cleared.'); return; }
@@ -1116,18 +1327,11 @@
         event.preventDefault();
                  const index = state.tasks.indexOf(task);
          if (index < 0) return;
-         const linkedReminders = state.reminders.filter(reminder => reminder.taskId === task.id).map(reminder => ({ reminder, done: reminder.done }));
-         linkedReminders.forEach(({ reminder }) => { reminder.done = true; });
+         remember('Task removed');
+         state.reminders.filter(reminder => reminder.taskId === task.id).forEach(reminder => { reminder.done = true; });
          state.tasks.splice(index, 1);
          save(); renderTasks(); renderRadar(); renderNotificationBadge();
-         notify('Task removed.', {
-           action: 'Undo',
-           onAction: () => {
-             state.tasks.splice(Math.min(index, state.tasks.length), 0, task);
-             linkedReminders.forEach(({ reminder, done }) => { reminder.done = done; });
-             save(); renderTasks(); renderRadar(); renderNotificationBadge();
-           }
-         });
+         notify('Task removed.', { action: 'Undo', onAction: applyUndo });
       };
       list.append(row);
     });
@@ -1420,6 +1624,14 @@
       e.preventDefault();
       openCommandPalette();
     }
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
+      const target = e.target;
+      const editing = target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName || ''));
+      if (!editing && undo?.size()) {
+        e.preventDefault();
+        applyUndo();
+      }
+    }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault();
       $('#searchBtn')?.click();
@@ -1484,6 +1696,8 @@
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) checkReminders();
   });
+  applyDeepLink();
+  offerRestoreUndo();
   // Always offer the tour once for this onboarding version, including existing previews.
   if (!state.welcomeGuideSeen) window.setTimeout(showWelcomeGuide, 250);
 })();

@@ -11,7 +11,7 @@
  */
 'use strict';
 
-const CACHE = 'taskmeet-v1';
+const CACHE = 'taskmeet-v2';
 const SHELL = 'index.html';
 
 const ASSETS = [
@@ -30,6 +30,7 @@ const ASSETS = [
   'css/theme-experiences.css',
   'css/polish.css',
   'css/responsive.css',
+  'css/print.css',
   'fonts/DMSans-var.woff2',
   'fonts/Manrope-var.woff2',
   'fonts/DMMono-400.woff2',
@@ -37,6 +38,8 @@ const ASSETS = [
   'js/app.js',
   'js/microgpt.js',
   'js/search-index.js',
+  'js/markdown.js',
+  'js/undo.js',
   'js/ics.js',
   'js/pwa.js',
   'js/theme-art.js',

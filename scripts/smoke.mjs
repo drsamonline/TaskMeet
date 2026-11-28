@@ -225,6 +225,51 @@ try {
   }));
   check('Ctrl+K jumps to search and focuses the field', quickSearch.crumb === 'Search' && quickSearch.focused === 'vaultSearch', JSON.stringify(quickSearch));
 
+  // ---- undo: a removed task comes back on Ctrl+Z
+  await tap(page, '.sidebar-link[data-view="Today"]');
+  const countBefore = await page.evaluate(() => document.querySelector('#taskCount')?.textContent || '');
+  await tap(page, '.remove-task');
+  const countRemoved = await page.evaluate(() => document.querySelector('#taskCount')?.textContent || '');
+  await page.keyboard.down('Control');
+  await page.keyboard.press('KeyZ');
+  await page.keyboard.up('Control');
+  await new Promise(resolve => setTimeout(resolve, 350));
+  const countUndone = await page.evaluate(() => document.querySelector('#taskCount')?.textContent || '');
+  check('a removed task is gone', countRemoved !== countBefore, `${countBefore} → ${countRemoved}`);
+  check('Ctrl+Z restores the removed task', countUndone === countBefore, `${countUndone} vs ${countBefore}`);
+
+  // ---- markdown export builder, in the page
+  const markdown = await page.evaluate(() => {
+    const built = window.TaskMeetMarkdown.build({
+      decisions: [['DR-9', 'Smoke decision', 'Accepted', 'today', 'sync', 'body', { reviewDue: '2026-12-01' }]],
+      inbox: [{ id: 'n1', text: 'A captured note', type: 'Note', date: 'today' }],
+      tasks: [{ id: 't1', text: 'A follow-up', done: false }],
+      reminders: []
+    });
+    return {
+      count: built.count,
+      paths: built.files.map(file => file.path),
+      frontMatter: built.files[0].text.startsWith('---'),
+      heading: built.files[0].text.includes('# Smoke decision')
+    };
+  });
+  check('markdown export builds a file per record', markdown.count >= 5 && markdown.paths.some(p => p.startsWith('decisions/')), `${markdown.count} files`);
+  check('markdown files carry front matter and a heading', markdown.frontMatter && markdown.heading);
+
+  // ---- print stylesheet
+  const printSheet = await page.evaluate(() => [...document.styleSheets].some(sheet => (sheet.href || '').includes('print.css')));
+  check('print stylesheet is loaded', printSheet);
+  await page.emulateMediaType('print');
+  await new Promise(resolve => setTimeout(resolve, 200));
+  const printCss = await page.evaluate(() => ({
+    aside: getComputedStyle(document.querySelector('aside')).display,
+    dock: getComputedStyle(document.querySelector('.mobile-dock')).display,
+    toast: getComputedStyle(document.querySelector('#toast')).display
+  }));
+  check('print hides the sidebar, dock and toast', printCss.aside === 'none' && printCss.dock === 'none' && printCss.toast === 'none', JSON.stringify(printCss));
+  await page.emulateMediaType(null);
+  await new Promise(resolve => setTimeout(resolve, 200));
+
   // ---- settings: calendar + offline
   await tap(page, '.sidebar-link[data-view="Settings"]');
   await new Promise(resolve => setTimeout(resolve, 100));
@@ -237,6 +282,13 @@ try {
   check('settings offers calendar export', settings.calendar);
   check('settings offers install and reports offline state', settings.install && settings.offline.length > 0, settings.offline);
   check('settings keeps the vault backup', settings.backup);
+  const settingsExtra = await page.evaluate(() => ({
+    markdown: Boolean(document.querySelector('#exportMarkdown')),
+    print: Boolean(document.querySelector('#printView')),
+    storage: document.querySelector('#storageUsage')?.textContent?.trim() || ''
+  }));
+  check('settings offers Markdown export and print', settingsExtra.markdown && settingsExtra.print);
+  check('settings reports storage usage', settingsExtra.storage.length > 0, settingsExtra.storage);
 
   const calendarText = await page.evaluate(() => window.TaskMeetICS.build({
     reminders: [{ id: 1, text: 'Smoke test reminder', due: new Date(Date.now() + 86_400_000).toISOString(), done: false }],
@@ -304,6 +356,28 @@ try {
   const weakApp = appControls.filter(item => !(item.ratio >= 4.5));
   check('filled app controls keep a readable label', appControls.length > 0 && weakApp.length === 0,
     weakApp.length ? weakApp.map(item => `${item.label} ${item.ratio}:1`).join(', ') : 'no filled control found to measure');
+
+  // ---- manifest shortcuts: the query strings the manifest advertises
+  const linked = await browser.newPage();
+  await linked.setViewport({ width: 1280, height: 900 });
+  await linked.goto(`${base}?view=decisions`, { waitUntil: 'load' });
+  await new Promise(resolve => setTimeout(resolve, 500));
+  const deepView = await linked.evaluate(() => ({
+    crumb: document.querySelector('#crumb')?.textContent?.trim() || '',
+    rows: document.querySelectorAll('#ledgerRows .ledger-item').length,
+    url: location.search
+  }));
+  check('?view=decisions opens the ledger', deepView.crumb === 'Decisions' && deepView.rows > 0, JSON.stringify(deepView));
+  check('the shortcut query is cleaned out of the URL', deepView.url === '', deepView.url);
+
+  await linked.goto(`${base}?action=capture`, { waitUntil: 'load' });
+  await new Promise(resolve => setTimeout(resolve, 600));
+  const deepCapture = await linked.evaluate(() => ({
+    modal: !document.querySelector('#modal')?.classList.contains('hidden'),
+    field: Boolean(document.querySelector('#noteText') || document.querySelector('#modalPanel textarea'))
+  }));
+  check('?action=capture opens the capture sheet', deepCapture.modal && deepCapture.field, JSON.stringify(deepCapture));
+  await linked.close();
 
   // ---- the landing page
   const landing = await browser.newPage();

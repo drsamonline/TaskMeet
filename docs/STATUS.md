@@ -4,7 +4,7 @@ The pending page. Every row is a claim with the command that proves it. Run the 
 
 Repo: <https://github.com/drsamonline/TaskMeet> · App: `docs/play/` · Landing: `docs/index.html` · Release: [v1.0.0](https://github.com/drsamonline/TaskMeet/releases/tag/v1.0.0)
 
-_Updated: 29 November 2026 · HEAD `1f80c49` · 55 tracked files_
+_Updated: 29 November 2026 · release 1.1.0 · 60 tracked files_
 
 ## 1. Done
 
@@ -34,6 +34,12 @@ _Updated: 29 November 2026 · HEAD `1f80c49` · 55 tracked files_
 | 22 | Release published | `gh release list` → `TaskMeet 1.0.0  Latest  v1.0.0` | done |
 | 23 | Repo documents | README, CHANGELOG, PRIVACY, SECURITY, NOTICE, AUTHORS, LICENSE, MANIFEST, PAGES, VERSION | done |
 | 24 | Package delivered | `taskmeet-app-package.zip`, 36 files, 250 KB, verified at a subpath | done |
+| 25 | Markdown export (vault → .md + front matter, zipped) | `node tests/test.mjs` → 10 markdown assertions | done |
+| 26 | Undo for every destructive change, `Ctrl`/`⌘`+`Z` | smoke → `Ctrl+Z restores the removed task` | done |
+| 27 | Storage recovery dialog on `QuotaExceededError` | `handleStorageError()` in `js/app.js`; settings shows usage | done |
+| 28 | Print stylesheet, thread prints as the document | smoke → `print hides the sidebar, dock and toast` | done |
+| 29 | Manifest shortcuts (`?action=`, `?view=`) | smoke → `?view=decisions opens the ledger`, `?action=capture opens the capture sheet` | done |
+| 30 | Decision thread exports as Markdown | `exportDecisionThread()` → `.md` | done |
 
 ## 2. Left — blocked on a human or a credential
 
@@ -48,10 +54,7 @@ _Updated: 29 November 2026 · HEAD `1f80c49` · 55 tracked files_
 
 | # | Item | Severity | Evidence it is real |
 |---|---|---|---|
-| P1 | Markdown export (the footer no longer claims it — reworded to "Exports as text, JSON and calendar") | P1 — feature gap, claim already removed | `grep -n "Exports as text" docs/play/index.html` → match |
-| P2 | No print stylesheet; a decision thread cannot be printed cleanly | P1 | `grep -rn "@media print" docs/play/css` → no match |
-| P3 | No undo for dismiss-task, delete-attachment, or vault restore | P1 | `grep -c undo docs/play/js/app.js` → `0` |
-| P4 | `localStorage` quota failure gives one generic toast, no recovery path | P1 | `save()` catch in `js/app.js` |
+| P4 | `localStorage` quota failure: handled for the save path, but a failed *restore* is not | P2 | `handleStorageError()` covers `save()` only |
 | P5 | IndexedDB still named `daydoc-visual-story` | P2 — naming, migration risk on rename | `js/app.js` `indexedDB.open('daydoc-visual-story', 1)` |
 | P6 | Service-worker cache version `taskmeet-v1` is manual; nothing fails when it should be bumped | P2 | `sw.js` `const CACHE = 'taskmeet-v1'` |
 | P7 | No automated a11y audit (axe) in CI | P2 | `scripts/smoke.mjs` has contrast only |

@@ -124,7 +124,8 @@ test('service-worker precache matches the files on disk', () => {
   assert(missing.length === 0, `precached but absent: ${missing.join(', ')}`);
   // and the reverse: a JS/CSS file on disk that is never cached is invisible offline
   const onDisk = ['js/app.js', 'js/microgpt.js', 'js/pwa.js', 'js/search-index.js', 'js/ics.js',
-    'js/theme-art.js', 'js/theme-experiences.js', 'css/tailwind.css', 'css/polish.css'];
+    'js/markdown.js', 'js/undo.js', 'js/theme-art.js', 'js/theme-experiences.js',
+    'css/tailwind.css', 'css/polish.css', 'css/print.css'];
   const uncached = onDisk.filter(file => !assets.includes(file));
   assert(uncached.length === 0, `not precached: ${uncached.join(', ')}`);
 });
@@ -159,6 +160,16 @@ test('manifest icons exist and are real PNGs of the declared size', () => {
   assert(maskable.length > 0, 'no maskable icon: Android will letterbox the icon on the home screen');
 });
 
+test('the print stylesheet is linked as print-only and hides the app chrome', () => {
+  assert(/<link rel="stylesheet" href="css\/print\.css[^"]*" media="print">/.test(html),
+    'css/print.css is not linked with media="print"');
+  const css = read('css/print.css');
+  assert(css.includes('@media print'), 'print.css has no @media print block');
+  ['aside', '.mobile-dock', '#toast', 'footer'].forEach(selector =>
+    assert(css.includes(selector), `print.css does not hide ${selector}`));
+  assert(css.includes('@page'), 'print.css sets no page margin');
+});
+
 test('the app shell keeps a readable build stamp', () => {
   assert(/id="buildStamp"/.test(html), 'no #buildStamp in the footer');
   const stamp = html.match(/id="buildStamp"[^>]*>([^<]+)</);
@@ -179,10 +190,12 @@ function loadModule(file, name) {
 
 const Search = loadModule('search-index.js', 'TaskMeetSearch');
 const ICS = loadModule('ics.js', 'TaskMeetICS');
+const Markdown = loadModule('markdown.js', 'TaskMeetMarkdown');
+const Undo = loadModule('undo.js', 'TaskMeetUndo');
 
 const vault = {
   decisions: [
-    ['DR-0018', 'Use Okta for SSO', 'Accepted', 'Mar 10, 2026', 'Product sync', 'Meets security review and gives us room to scale.', { reviewDue: '2026-12-01' }],
+    ['DR-0018', 'Use Okta for SSO', 'Accepted', 'Mar 10, 2026', 'Product sync', 'Meets security review and gives us room to scale.', { reviewDue: '2026-12-01', sourceNoteId: 'n1' }],
     ['DR-0017', 'Keep the weekly release cadence', 'Accepted', 'Mar 6, 2026', 'Team retro', 'Ship smaller changes every Thursday.', {}],
     ['DR-0015', 'Retire the legacy status page', 'Superseded', 'Feb 28, 2026', 'Platform meeting', 'Replace the legacy status page with the hosted incident page.', {}]
   ],
@@ -191,7 +204,7 @@ const vault = {
     { id: 'n2', text: 'Onboarding checklist draft needs five pilot accounts.', type: 'Meeting', date: 'Mar 8, 2026' }
   ],
   tasks: [
-    { id: 't1', text: 'Send security review notes to Maya', context: 'Product sync · due today', done: false, owner: 'Alex' },
+    { id: 't1', text: 'Send security review notes to Maya', context: 'Product sync · due today', done: false, owner: 'Alex', decisionId: 'DR-0018' },
     { id: 't2', text: 'Confirm trial cohort', context: 'Onboarding experiment', done: true }
   ],
   reminders: [
@@ -318,6 +331,134 @@ test('calendar exports nothing when there is nothing dated', () => {
   const empty = ICS.build({ decisions: [], reminders: [], tasks: [] });
   assertEqual(empty.eventCount, 0, 'empty vault produced events');
   assert(empty.text.includes('BEGIN:VCALENDAR'), 'empty calendar should still be a valid file');
+});
+
+/* ---- markdown export ---- */
+const exported = Markdown.build(vault);
+const paths = exported.files.map(file => file.path);
+const fileAt = path => exported.files.find(file => file.path === path);
+
+test('markdown export has one file per decision and per note, plus the indexes', () => {
+  assertEqual(paths.filter(path => path.startsWith('decisions/')).length, 3, 'decision files');
+  assertEqual(paths.filter(path => path.startsWith('notes/')).length, 2, 'note files');
+  assert(paths.includes('tasks.md') && paths.includes('reminders.md') && paths.includes('README.md'), 'index files missing');
+  assertEqual(exported.count, exported.files.length, 'count does not match the file list');
+});
+
+test('markdown filenames are slugged, unique, and end in .md', () => {
+  assert(paths.every(path => path.endsWith('.md')), 'a file does not end in .md');
+  assertEqual(new Set(paths).size, paths.length, 'duplicate paths in the export');
+  assert(paths.some(path => path.startsWith('decisions/dr-0018-use-okta-for-sso')), 'decision path is not a readable slug');
+});
+
+test('two records with the same title do not overwrite each other', () => {
+  const twins = Markdown.build({
+    decisions: [
+      ['DR-1', 'Same title', 'Accepted', 'today', 'sync', 'first', {}],
+      ['DR-2', 'Same title', 'Accepted', 'today', 'sync', 'second', {}]
+    ],
+    inbox: [], tasks: [], reminders: []
+  });
+  const decisionPaths = twins.files.filter(file => file.path.startsWith('decisions/')).map(file => file.path);
+  assertEqual(decisionPaths.length, 2, 'expected two decision files');
+  assertEqual(new Set(decisionPaths).size, 2, 'the two files collided');
+});
+
+test('front matter carries the structured fields and survives awkward titles', () => {
+  const awkward = Markdown.build({
+    decisions: [['DR-7', 'Use "Okta": SSO #1', 'Accepted', 'Mar 10, 2026', 'sync', 'body', { reviewDue: '2026-12-01' }]],
+    inbox: [], tasks: [], reminders: []
+  });
+  const file = awkward.files.find(item => item.path.startsWith('decisions/'));
+  assert(file.text.startsWith('---\n'), 'no front matter block');
+  assert(file.text.includes('id: "DR-7"'), 'id not quoted in front matter');
+  assert(file.text.includes('review_due: "2026-12-01"'), 'review date missing');
+  // A colon inside an unquoted YAML scalar breaks the parser; every value here is quoted.
+  const block = file.text.split('---')[1];
+  block.split('\n').filter(line => /^[a-z_]+: /.test(line)).forEach(line => {
+    const value = line.slice(line.indexOf(': ') + 2);
+    assert(value.startsWith('"') || /^[0-9truefals]+$/.test(value), `unquoted YAML value: ${line}`);
+  });
+});
+
+test('a decision file lists its follow-through and its source note', () => {
+  const file = fileAt(paths.find(path => path.startsWith('decisions/dr-0018')));
+  assert(file.text.includes('- [ ] Send security review notes to Maya'), 'linked follow-up missing');
+  assert(file.text.includes('owner: Alex'), 'owner missing from the follow-up line');
+  assert(file.text.includes('Security review notes from Maya'), 'source note missing');
+});
+
+test('the tasks index splits open from done', () => {
+  const tasks = fileAt('tasks.md').text;
+  assert(tasks.includes('## Open') && tasks.includes('## Done'), 'sections missing');
+  assert(tasks.includes('- [ ] Send security review notes'), 'open task missing');
+  assert(tasks.includes('- [x] Confirm trial cohort'), 'done task missing');
+});
+
+test('an empty vault still exports valid index files', () => {
+  const empty = Markdown.build({ decisions: [], inbox: [], tasks: [], reminders: [] });
+  assertEqual(empty.count, 3, 'expected README, tasks and reminders');
+  assert(empty.files.every(file => file.text.includes('#')), 'a file has no heading');
+});
+
+test('a thread exports on its own with its follow-ups', () => {
+  const thread = Markdown.thread(vault.decisions[0], [vault.tasks[0]], vault.inbox[0]);
+  assert(thread.startsWith('---\n'), 'thread does not start with front matter');
+  assert(thread.includes('# Use Okta for SSO'), 'thread has no title');
+  assert(thread.includes('id: "DR-0018"'), 'thread front matter missing the id');
+  assert(thread.includes('- [ ] Send security review notes to Maya'), 'thread lost the follow-up');
+  assert(thread.includes('> Security review notes'), 'thread lost the source note');
+});
+
+test('the export is deterministic', () => {
+  const again = Markdown.build(vault);
+  assertEqual(again.files.map(file => file.path), paths, 'two builds produced different paths');
+});
+
+/* ---- undo history ---- */
+function historyWith(store) {
+  return Undo.create({
+    limit: 3,
+    capture: () => JSON.stringify(store.value),
+    restore: data => { store.value = JSON.parse(data); }
+  });
+}
+
+test('undo restores the state as it was before the change', () => {
+  const store = { value: { tasks: ['a'] } };
+  const history = historyWith(store);
+  history.snapshot('Task removed');
+  store.value.tasks = [];
+  assertEqual(history.undo(), 'Task removed', 'undo returned the wrong label');
+  assertEqual(store.value.tasks, ['a'], 'state was not restored');
+});
+
+test('snapshots are copies, not references', () => {
+  const store = { value: { tasks: ['a'] } };
+  const history = historyWith(store);
+  history.snapshot('first');
+  store.value.tasks.push('b');
+  history.undo();
+  assertEqual(store.value.tasks, ['a'], 'the snapshot followed the live state');
+});
+
+test('the stack is capped and drops the oldest entry', () => {
+  const store = { value: { n: 0 } };
+  const history = historyWith(store);
+  [1, 2, 3, 4, 5].forEach(step => { history.snapshot(`step ${step}`); store.value.n = step; });
+  assertEqual(history.size(), 3, 'limit not enforced');
+  assertEqual(history.peek(), 'step 5', 'newest snapshot is not on top');
+  history.undo();
+  history.undo();
+  history.undo();
+  assertEqual(store.value.n, 2, 'three undos should land on step 2');
+  assertEqual(history.undo(), null, 'undo on an empty stack should return null');
+});
+
+test('a capture that throws does not break the caller', () => {
+  const history = Undo.create({ limit: 2, capture: () => { throw new Error('full disk'); }, restore: () => {} });
+  assertEqual(history.snapshot('anything'), 0, 'a failed capture should leave the stack empty');
+  assertEqual(history.undo(), null, 'undo after a failed capture should be a no-op');
 });
 
 /* ------------------------------------------------------------------ */
