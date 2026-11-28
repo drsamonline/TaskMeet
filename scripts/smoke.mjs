@@ -69,7 +69,16 @@ process.stdout.write(`serving ${DOCS} at ${base}\n\n`);
 const browser = await puppeteer.launch({
   executablePath: EXECUTABLE,
   headless: 'new',
-  args: ['--no-sandbox', '--disable-dev-shm-usage', '--force-device-scale-factor=1']
+  // A CI runner is slower than a laptop and a stuck call otherwise hangs for
+  // three minutes before failing with a protocol error that says nothing useful.
+  protocolTimeout: 90_000,
+  args: [
+    '--no-sandbox',
+    '--disable-dev-shm-usage',
+    '--disable-gpu',
+    '--force-device-scale-factor=1',
+    '--font-render-hinting=none'
+  ]
 });
 
 try {
@@ -82,7 +91,7 @@ try {
   page.on('requestfailed', request => failedRequests.push(`${request.url()} ${request.failure()?.errorText || ''}`));
   page.on('response', response => { if (response.status() >= 400) failedRequests.push(`${response.status()} ${response.url()}`); });
 
-  await page.goto(base, { waitUntil: 'networkidle2' });
+  await page.goto(base, { waitUntil: 'load' });
   await new Promise(resolve => setTimeout(resolve, 700));
 
   // First run opens the welcome tour as a modal over the whole app. It has to be
@@ -267,7 +276,7 @@ try {
   const landingErrors = [];
   landing.on('pageerror', error => landingErrors.push(error.message));
   await landing.setViewport({ width: 1440, height: 900 });
-  await landing.goto(new URL('/', base).href, { waitUntil: 'networkidle2' });
+  await landing.goto(new URL('/', base).href, { waitUntil: 'load' });
   await new Promise(resolve => setTimeout(resolve, 400));
   const landingFacts = await landing.evaluate(() => ({
     demoLinks: document.querySelectorAll('a[href="play/"]').length,
@@ -295,7 +304,7 @@ try {
   await mobile.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   const mobileErrors = [];
   mobile.on('pageerror', error => mobileErrors.push(error.message));
-  await mobile.goto(base, { waitUntil: 'networkidle2' });
+  await mobile.goto(base, { waitUntil: 'load' });
   await new Promise(resolve => setTimeout(resolve, 700));
   check('mobile viewport renders without errors', mobileErrors.length === 0, mobileErrors.join(' | '));
   const overflow = await mobile.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
