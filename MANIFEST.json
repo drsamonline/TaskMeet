@@ -21,7 +21,7 @@
   "licence": "PolyForm-Noncommercial-1.0.0",
   "author": "Dr Sohil Momin",
   "paths": {
-    "hand": ["docs/index.html", "docs/play/index.html", "docs/play/js/app.js", "docs/play/js/search-index.js", "docs/play/js/ics.js", "docs/play/js/pwa.js", "docs/play/sw.js", "docs/play/css/*.css", "tests/test.mjs", "scripts/smoke.mjs", "README.md"],
+    "hand": ["docs/index.html", "docs/play/index.html", "docs/play/js/app.js", "docs/play/js/search-index.js", "docs/play/js/ics.js", "docs/play/js/pwa.js", "docs/play/sw.js", "docs/play/css/*.css", "tests/test.mjs", "scripts/smoke.mjs", "README.md", "docs/STATUS.md", "docs/ENHANCEMENTS.md"],
     "generated": ["docs/play/css/tailwind.css", "docs/screenshot.png", "docs/screenshot-mobile.png", "docs/screenshot-landing.png"],
     "vendored": ["docs/play/js/vendor/jszip.min.js", "docs/play/fonts/*.woff2"]
   }

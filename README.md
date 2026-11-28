@@ -41,6 +41,14 @@ Most note apps stop at capture. TaskMeet is built around what happens after: the
 | **Find it again** | A real inverted index over the vault: quoted phrases, prefixes, `type:task` filters, ranked results with the match highlighted. |
 | **Take it with you** | Vault backup as JSON, calendar export as `.ics`, and the whole app as a ZIP. |
 
+## Where it stands
+
+| Document | What it answers |
+|---|---|
+| [docs/STATUS.md](docs/STATUS.md) | What is done, what is blocked on a human, what is still mine to do — each row with the command that proves it |
+| [docs/ENHANCEMENTS.md](docs/ENHANCEMENTS.md) | The full backlog: 98 items with effort, risk and priority |
+| [CHANGELOG.md](CHANGELOG.md) | What changed in each release, and why |
+
 ## Privacy, precisely
 
 - **No account.** There is nothing to sign in to, because there is no server.
