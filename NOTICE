@@ -1,0 +1,21 @@
+TaskMeet
+Copyright 2026 Dr Sohil Momin
+
+This product includes software developed by third parties:
+
+  JSZip 3.10.1 — docs/play/js/vendor/jszip.min.js
+    Copyright (c) 2009-2016 Stuart Knightley, David Duponchel, Franz Buchinger, António Afonso
+    Dual licensed under the MIT licence or GPLv3. Used here under the MIT licence.
+    https://stuk.github.io/jszip/
+
+  Tailwind CSS 3.4 — compiled output in docs/play/css/tailwind.css
+    Copyright (c) Tailwind Labs, Inc. MIT licence.
+    https://tailwindcss.com
+
+  DM Sans, DM Mono, Manrope — docs/play/fonts/
+    Copyright The DM Sans Project Authors, The DM Mono Project Authors,
+    The Manrope Project Authors. SIL Open Font License 1.1.
+    https://openfontlicense.org
+
+The app itself contains no runtime dependency: the files above are served from this
+repository and no request is made to any third-party host.

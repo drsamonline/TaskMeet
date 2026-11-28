@@ -1,0 +1,297 @@
+/* Responsive refinements; shared component polish lives in polish.css. */
+html,
+body {
+  width: 100%;
+  min-width: 320px;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+body {
+  color: var(--color-text);
+  font-size: 16px;
+  line-height: 1.55;
+}
+
+#workspace,
+#todayView,
+#alternateView,
+main,
+#modalPanel {
+  min-width: 0;
+}
+
+#workspace {
+  width: 100%;
+  max-width: 1200px;
+}
+
+#todayView h1,
+#alternateView h1 {
+  font-family: var(--font-heading);
+  font-size: clamp(28px, 3vw, 36px);
+  line-height: 1.15;
+  letter-spacing: -.04em;
+  text-wrap: balance;
+}
+
+#todayView h2,
+#alternateView h2 {
+  line-height: 1.35;
+  text-wrap: balance;
+}
+
+#todayView>div:nth-child(2)>div,
+#todayView section[class~="rounded-[15px]"],
+#alternateView section,
+#alternateView>div>section {
+  border-color: color-mix(in srgb, var(--color-line) 82%, transparent) !important;
+  box-shadow: var(--surface-shadow);
+}
+
+#todayView>div:nth-child(2)>div {
+  min-width: 0;
+  border-radius: var(--radius);
+}
+
+#todayView section[class~="rounded-[15px]"] {
+  border-radius: var(--radius);
+}
+
+#todayView section[class~="rounded-[15px]"]>div:first-child {
+  border-color: color-mix(in srgb, var(--color-line) 82%, transparent);
+}
+
+#todayView .decision-row,
+#taskList>div {
+  border-color: color-mix(in srgb, var(--color-line) 78%, transparent);
+}
+
+#todayView .decision-row p,
+#todayView aside p,
+#alternateView p {
+  line-height: 1.6;
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  #workspace {
+    padding-inline: 24px !important;
+  }
+
+  #todayView>div:nth-child(2) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  #todayView>div:nth-child(3) {
+    grid-template-columns: minmax(0, 1.45fr) minmax(260px, .9fr);
+    gap: 24px;
+  }
+}
+
+@media (min-width: 1024px) {
+  #workspace {
+    padding-inline: 32px !important;
+  }
+
+  #todayView>div:nth-child(3) {
+    grid-template-columns: minmax(0, 1.6fr) minmax(280px, .85fr);
+    gap: 24px;
+  }
+}
+
+@media (max-width: 1023px) {
+  #workspace {
+    padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)) !important;
+  }
+
+  .mobile-dock {
+    padding: .55rem max(.65rem, env(safe-area-inset-left)) calc(.55rem + env(safe-area-inset-bottom)) max(.65rem, env(safe-area-inset-right));
+    background: color-mix(in srgb, var(--color-surface) 90%, transparent);
+    border-top-color: color-mix(in srgb, var(--color-line) 78%, transparent);
+    box-shadow: 0 -8px 28px color-mix(in srgb, var(--color-text) 7%, transparent);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+  }
+
+  .mobile-dock .sidebar-link {
+    min-width: 44px;
+    min-height: 48px;
+  }
+
+  .mobile-dock small {
+    font-size: 11px;
+    line-height: 1.2;
+  }
+}
+
+@media (max-width: 639px) {
+  #workspace {
+    padding: 16px 16px calc(6.5rem + env(safe-area-inset-bottom)) !important;
+  }
+
+  #todayView>div:first-child {
+    align-items: flex-start;
+    gap: 16px;
+    margin-bottom: 24px !important;
+  }
+
+  #todayView>div:first-child h1 {
+    font-size: clamp(28px, 8vw, 34px);
+    line-height: 1.15;
+  }
+
+  #todayView>div:first-child p,
+  #todayView section p,
+  #alternateView p {
+    font-size: 16px;
+    line-height: 1.55;
+  }
+
+  #todayView>div:nth-child(2) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 24px !important;
+  }
+
+  #todayView>div:nth-child(2)>div {
+    min-height: 104px;
+    padding: 16px;
+  }
+
+  #todayView>div:nth-child(2)>div>div:last-child {
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  #todayView>div:nth-child(3) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  #todayView>div:nth-child(3)>.space-y-5,
+  #todayView>div:nth-child(3)>aside {
+    gap: 16px;
+  }
+
+  #todayView section[class~="rounded-[15px]"]>div:first-child {
+    gap: 12px;
+    padding: 16px;
+  }
+
+  #todayView .decision-row {
+    padding: 16px;
+  }
+
+  #todayView .decision-row p {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+  }
+
+  #todayView [class*="text-[9px]"],
+  #todayView [class*="text-[10px]"],
+  #todayView [class*="text-[11px]"],
+  #alternateView [class*="text-[9px]"],
+  #alternateView [class*="text-[10px]"],
+  #alternateView [class*="text-[11px]"] {
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  #todayView button,
+  #alternateView button,
+  #modalPanel button,
+  #headerCapture,
+  #commandBtn,
+  #notificationBtn,
+  #verifyBtn,
+  #searchBtn,
+  #planBtn,
+  #captureBtn {
+    min-height: 44px;
+  }
+
+  #headerCapture,
+  #commandBtn,
+  #notificationBtn,
+  #verifyBtn {
+    min-width: 44px;
+  }
+
+  #todayView .task-filter {
+    min-height: 44px;
+    padding-inline: 14px;
+  }
+
+  #todayView aside section {
+    padding: 18px !important;
+  }
+
+  #todayView aside section textarea {
+    min-height: 88px;
+    font-size: 16px;
+  }
+
+  #planBtn {
+    padding-inline: 16px;
+    font-size: 13px;
+  }
+
+  #decisionList,
+  #taskList,
+  #ledgerRows,
+  #inboxRows,
+  #storyAttachmentGrid {
+    max-height: none;
+  }
+
+  #modal {
+    align-items: flex-end;
+    padding: 12px;
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+
+  #modalPanel {
+    width: 100%;
+    max-height: min(90dvh, 52rem);
+    overflow-y: auto;
+    border-radius: 20px 20px 16px 16px;
+  }
+
+  #toast {
+    bottom: calc(6rem + env(safe-area-inset-bottom));
+    width: max-content;
+    max-width: calc(100vw - 32px);
+    font-size: 14px;
+    line-height: 1.45;
+  }
+
+  footer {
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+    font-size: 12px !important;
+    line-height: 1.5;
+  }
+}
+
+@media (max-width: 380px) {
+  #todayView>div:nth-child(2)>div {
+    padding: 14px 12px;
+  }
+
+  #todayView>div:nth-child(2)>div>div:first-child>span:first-child {
+    font-size: 10px;
+    letter-spacing: .04em;
+  }
+
+  header.sticky {
+    padding-inline: 12px;
+  }
+
+  header.sticky>div:last-child {
+    gap: 2px;
+  }
+}

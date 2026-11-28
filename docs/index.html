@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TaskMeet — notes in, decisions out</title>
+<meta name="description" content="TaskMeet turns meeting notes into a decision ledger and the follow-ups that hold it up. Private, offline, no account, no telemetry.">
+<meta name="theme-color" content="#176b55">
+<meta property="og:title" content="TaskMeet — notes in, decisions out">
+<meta property="og:description" content="A private workspace where every note can become a decision, and every decision keeps its follow-through.">
+<meta property="og:type" content="website">
+<link rel="icon" href="play/icons/icon.svg" type="image/svg+xml">
+<!-- Hand-written landing page for this repository. Not generated: no forge:landing marker,
+     and PAGES.json records it as manual so a sweep leaves it alone. -->
+<style>
+  /* Self-hosted, same faces as the app, latin subset only. */
+  @font-face{font-family:'DM Sans';font-style:normal;font-weight:100 1000;font-display:swap;src:url('play/fonts/DMSans-var.woff2') format('woff2')}
+  @font-face{font-family:'Manrope';font-style:normal;font-weight:200 800;font-display:swap;src:url('play/fonts/Manrope-var.woff2') format('woff2')}
+  @font-face{font-family:'DM Mono';font-style:normal;font-weight:400;font-display:swap;src:url('play/fonts/DMMono-400.woff2') format('woff2')}
+
+  :root{
+    --paper:#f6f7f2;
+    --card:#ffffff;
+    --ink:#18211b;
+    --muted:#5f6d63;
+    --line:#dfe4da;
+    --acc:#176b55;
+    --on-acc:#ffffff;
+    --acc-soft:#eaf3ed;
+    --amber:#a86a1e;
+    --thread:#176b55;
+
+    --display:clamp(34px, 6vw, 74px);
+    --s2:clamp(17px, 1.2vw + 13px, 24px);
+    --s1:clamp(14px, .55vw + 12px, 16.5px);
+    --s0:clamp(10.5px, .35vw + 10px, 12px);
+    --gut:clamp(16px, 3.4vw, 58px);
+    --radius:14px;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0;background:var(--paper);color:var(--ink);
+    font-family:'DM Sans','Segoe UI Symbol',ui-sans-serif,system-ui,sans-serif;
+    font-size:var(--s1);line-height:1.55;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:inherit}
+  .wrap{max-width:1360px;margin:0 auto;padding:0 var(--gut)}
+  .mono{font-family:'DM Mono',ui-monospace,monospace;font-size:var(--s0);letter-spacing:.06em;text-transform:uppercase}
+  .muted{color:var(--muted)}
+
+  /* ---- masthead ---- */
+  header{border-bottom:1px solid var(--line);background:color-mix(in srgb, var(--paper) 88%, white)}
+  .masthead{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:16px 0}
+  .brand{display:flex;align-items:center;gap:11px;text-decoration:none;font-family:'Manrope',sans-serif;font-weight:800;font-size:19px;letter-spacing:-.02em}
+  .brand span.dot{color:var(--acc)}
+  .brand img{width:32px;height:32px;border-radius:9px;display:block}
+  .masthead nav{display:flex;align-items:center;gap:clamp(10px,2vw,26px)}
+  .masthead nav a{text-decoration:none;font-size:var(--s0);color:var(--muted);font-weight:600}
+  /* .masthead nav a would otherwise win on specificity and paint this filled
+     button's label in the muted ink — 1.5:1 on the accent. A filled control takes
+     its label from the token that flips with the fill. */
+  .masthead nav a:hover{color:var(--ink)}
+  .masthead nav a.btn,.masthead nav a.btn:hover{color:var(--on-acc)}
+  .btn{display:inline-flex;align-items:center;gap:9px;background:var(--acc);color:var(--on-acc);
+       border:1px solid var(--acc);border-radius:11px;padding:12px 18px;font-weight:650;
+       text-decoration:none;font-size:var(--s1);line-height:1.25;white-space:nowrap}
+  .btn:hover{filter:brightness(1.08)}
+  .btn.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+  .btn.ghost:hover{border-color:var(--acc);color:var(--acc)}
+  .btn.small{padding:9px 14px;font-size:var(--s0)}
+
+  /* ---- hero: the thread ---- */
+  .hero{display:grid;gap:clamp(24px,4vw,56px);padding:clamp(30px,5vw,64px) 0 clamp(26px,4vw,48px);
+        grid-template-columns:1fr}
+  .kicker{display:flex;align-items:center;gap:10px;color:var(--acc);margin-bottom:18px}
+  .kicker i{width:26px;height:1px;background:var(--acc);display:block}
+  h1{font-family:'Manrope',sans-serif;font-size:var(--display);line-height:.98;letter-spacing:-.035em;margin:0 0 20px;font-weight:800;text-wrap:balance}
+  h1 em{font-style:normal;color:var(--acc)}
+  .lede{font-size:var(--s2);line-height:1.42;color:var(--muted);max-width:34ch;margin:0 0 26px}
+  .actions{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:22px}
+  .facts{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:var(--s0);color:var(--muted)}
+  .facts span{display:inline-flex;align-items:center;gap:6px}
+  .facts b{color:var(--ink);font-weight:650}
+
+  /* the thread visual: note -> decision -> follow-up, one line through all three */
+  .thread{position:relative;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+          padding:clamp(18px,2.4vw,26px);box-shadow:0 1px 0 rgba(24,33,27,.03), 0 24px 60px -34px rgba(24,33,27,.28)}
+  .thread::before{content:"";position:absolute;left:calc(clamp(18px,2.4vw,26px) + 13px);top:56px;bottom:26px;width:2px;
+                  background:linear-gradient(var(--thread), color-mix(in srgb,var(--thread) 22%, white))}
+  .node{display:grid;grid-template-columns:28px 1fr;gap:12px;position:relative;margin-bottom:16px}
+  .node:last-child{margin-bottom:0}
+  .node .pin{width:28px;height:28px;border-radius:50%;background:var(--card);border:2px solid var(--thread);
+             display:grid;place-items:center;font-size:12px;color:var(--acc);font-weight:700;z-index:1}
+  .node[data-kind="note"] .pin{background:var(--acc);border-color:var(--acc);color:var(--on-acc)}
+  .node .body{min-width:0;padding-top:1px}
+  .node .tag{font-size:var(--s0);color:var(--muted);letter-spacing:.06em;text-transform:uppercase;font-family:'DM Mono',monospace}
+  .node .title{font-weight:650;margin:2px 0 3px;font-size:calc(var(--s1) + .5px);line-height:1.35}
+  .node .meta{font-size:var(--s0);color:var(--muted)}
+  .node .quote{border-left:2px solid var(--line);padding-left:10px;margin:6px 0 0;color:var(--muted);font-size:calc(var(--s1) - 1px);font-style:italic}
+  .chip{display:inline-block;border-radius:99px;padding:2px 9px;font-size:var(--s0);background:var(--acc-soft);color:var(--acc);font-weight:650}
+  .chip.amber{background:#fbf0dd;color:var(--amber)}
+  .thread .caption{margin-top:18px;padding-top:14px;border-top:1px dashed var(--line);font-size:var(--s0);color:var(--muted)}
+
+  /* ---- the mechanic, in three moves ---- */
+  .moves{display:grid;gap:1px;background:var(--line);border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-top:clamp(20px,3vw,40px)}
+  .move{background:var(--paper);padding:clamp(20px,3vw,34px) 0}
+  .move .n{font-family:'DM Mono',monospace;font-size:var(--s0);color:var(--acc)}
+  .move h3{font-family:'Manrope',sans-serif;font-size:clamp(17px,1vw + 13px,21px);margin:8px 0 6px;letter-spacing:-.01em}
+  .move p{margin:0;color:var(--muted);font-size:calc(var(--s1) - .5px);max-width:40ch}
+
+  /* ---- the walkthrough strip ---- */
+  section.block{padding:clamp(38px,6vw,80px) 0;border-bottom:1px solid var(--line)}
+  .blockhead{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:14px;margin-bottom:clamp(20px,3vw,34px)}
+  h2{font-family:'Manrope',sans-serif;font-size:clamp(24px,2.6vw,40px);letter-spacing:-.025em;line-height:1.06;margin:0;font-weight:800;max-width:22ch;text-wrap:balance}
+  .blockhead p{margin:0;color:var(--muted);max-width:40ch;font-size:calc(var(--s1) - .5px)}
+
+  .steps{display:grid;gap:clamp(12px,2vw,20px);grid-template-columns:1fr}
+  .step{border-top:2px solid var(--ink);padding-top:12px}
+  .step .n{font-family:'DM Mono',monospace;font-size:var(--s0);color:var(--acc)}
+  .step h3{margin:6px 0 4px;font-size:calc(var(--s1) + 1px);font-weight:650}
+  .step p{margin:0;color:var(--muted);font-size:var(--s0);line-height:1.6}
+
+  /* ---- capabilities ---- */
+  .grid{display:grid;gap:clamp(12px,2vw,18px);grid-template-columns:1fr}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:clamp(16px,2vw,22px)}
+  .card h3{margin:0 0 6px;font-size:calc(var(--s1) + .5px);font-weight:650;display:flex;align-items:center;gap:8px}
+  .card h3 .gl{color:var(--acc);font-size:14px}
+  .card p{margin:0;color:var(--muted);font-size:var(--s0);line-height:1.65}
+  .card kbd{font-family:'DM Mono',monospace;font-size:10.5px;background:var(--acc-soft);color:var(--acc);border-radius:5px;padding:1px 5px}
+
+  /* ---- privacy band ---- */
+  .band{background:var(--ink);color:#eef2ec;border-radius:var(--radius);padding:clamp(24px,4vw,44px);
+        display:grid;gap:22px;grid-template-columns:1fr;align-items:center}
+  .band h2{color:#fff;font-size:clamp(22px,2.4vw,32px)}
+  .band p{margin:10px 0 0;color:#b9c6bb;max-width:52ch;font-size:calc(var(--s1) - .5px)}
+  .band .list{display:grid;gap:8px;font-size:var(--s0);color:#cfdacf}
+  .band .list div{display:flex;gap:8px;align-items:baseline}
+  .band .list b{color:#fff;font-family:'DM Mono',monospace;font-weight:400}
+  .band .btn{background:#fff;color:var(--ink);border-color:#fff;justify-self:start}
+
+  footer{padding:clamp(26px,4vw,44px) 0 40px;display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:center;font-size:var(--s0);color:var(--muted)}
+  footer a{text-decoration:none;border-bottom:1px solid color-mix(in srgb,var(--acc) 40%, transparent);padding-bottom:1px}
+  footer a:hover{color:var(--acc)}
+  footer .links{display:flex;flex-wrap:wrap;gap:16px}
+
+  /* The masthead keeps only the app button on a phone: the three in-page links
+     are reachable by scrolling, and a wrapped two-line nav is worse than none. */
+  @media (max-width:639px){
+    .masthead nav a:not(.btn){display:none}
+    .masthead{padding:12px 0}
+    .brand{font-size:17px}
+  }
+
+  /* 1 -> 2 -> 3 columns, the same steps the app takes */
+  @media (min-width:640px){
+    .hero{grid-template-columns:1.05fr .95fr;align-items:center}
+    .moves{grid-template-columns:repeat(3,1fr)}
+    .moves .move{padding:clamp(20px,3vw,34px) clamp(14px,2vw,26px)}
+    .moves .move:first-child{padding-left:0}
+    .steps{grid-template-columns:repeat(2,1fr)}
+    .grid{grid-template-columns:repeat(2,1fr)}
+    .band{grid-template-columns:1.3fr .7fr}
+  }
+  @media (min-width:1000px){
+    .steps{grid-template-columns:repeat(4,1fr)}
+    .grid{grid-template-columns:repeat(3,1fr)}
+  }
+  @media (min-width:1300px){
+    .grid{grid-template-columns:repeat(4,1fr)}
+  }
+  @media (prefers-reduced-motion:no-preference){
+    .thread{transition:transform .4s ease}
+    .thread:hover{transform:translateY(-2px)}
+  }
+  :focus-visible{outline:3px solid color-mix(in srgb,var(--acc) 45%, transparent);outline-offset:3px;border-radius:6px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap masthead">
+    <a class="brand" href="./"><img src="play/icons/icon.svg" alt="" width="32" height="32">TaskMeet<span class="dot">.</span></a>
+    <nav aria-label="Primary">
+      <a href="#how">How it works</a>
+      <a href="#inside">What is inside</a>
+      <a href="#privacy">Privacy</a>
+      <a class="btn small" href="play/">Open the app</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+
+    <section class="hero">
+      <div>
+        <div class="kicker mono"><i></i>Notes in · decisions out</div>
+        <h1>Your meeting notes should end in a <em>decision</em>, not a folder.</h1>
+        <p class="lede">TaskMeet reads what you captured, pulls out the decisions and the follow-ups, and keeps each one attached to the note it came from.</p>
+        <div class="actions">
+          <a class="btn" href="play/">Open TaskMeet <span aria-hidden="true">→</span></a>
+          <a class="btn ghost" href="#how">See the thread</a>
+        </div>
+        <p class="facts">
+          <span><b>No account</b></span>
+          <span><b>No server</b></span>
+          <span><b>Works offline</b></span>
+          <span>Your vault stays in this browser</span>
+        </p>
+      </div>
+
+      <div class="thread" role="img" aria-label="A captured note becoming a decision and a follow-up, joined by one line.">
+        <div class="node" data-kind="note">
+          <span class="pin" aria-hidden="true">✎</span>
+          <div class="body">
+            <div class="tag">Note · Product sync</div>
+            <div class="title">We decided to use Okta for SSO</div>
+            <p class="quote">“Security review passed. Maya will send the admin-console notes today.”</p>
+          </div>
+        </div>
+        <div class="node" data-kind="decision">
+          <span class="pin" aria-hidden="true">✓</span>
+          <div class="body">
+            <div class="tag">DR-0018 · Decision</div>
+            <div class="title">Use Okta for SSO</div>
+            <div class="meta"><span class="chip">Accepted</span> &nbsp;Meets security review and gives room to scale.</div>
+          </div>
+        </div>
+        <div class="node" data-kind="task">
+          <span class="pin" aria-hidden="true">↗</span>
+          <div class="body">
+            <div class="tag">Follow-up · owner Alex</div>
+            <div class="title">Send security review notes to Maya</div>
+            <div class="meta"><span class="chip amber">Open</span> &nbsp;due today · linked to DR-0018</div>
+          </div>
+        </div>
+        <div class="caption">One note, one decision, one next step — the same thread, three records.</div>
+      </div>
+    </section>
+
+    <section class="moves" aria-label="What TaskMeet does">
+      <div class="move">
+        <div class="n">01 — Capture</div>
+        <h3>Write the way you already do</h3>
+        <p>Paste or type a meeting. Headings, bullets, half-sentences: it reads all of it and finds the sentences that decided something.</p>
+      </div>
+      <div class="move">
+        <div class="n">02 — Decide</div>
+        <h3>Every decision gets a number</h3>
+        <p>Accepted, proposed, superseded. Each entry keeps its source note, the alternatives you weighed, and a review date.</p>
+      </div>
+      <div class="move">
+        <div class="n">03 — Follow through</div>
+        <h3>Nothing dies in an inbox</h3>
+        <p>Next steps attach to the decision that created them, so “what happened to that?” has an answer six weeks later.</p>
+      </div>
+    </section>
+
+    <section class="block" id="how">
+      <div class="blockhead">
+        <h2>The thread, from capture to check-in.</h2>
+        <p>No new habit to learn: capture as you already do, then let the ledger keep the record honest.</p>
+      </div>
+      <div class="steps">
+        <div class="step">
+          <div class="n">Step 1</div>
+          <h3>Capture the note</h3>
+          <p>A pasted meeting, a voice memo transcript, three lines between calls. <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd> from anywhere.</p>
+        </div>
+        <div class="step">
+          <div class="n">Step 2</div>
+          <h3>Review what it found</h3>
+          <p>Decisions and action items are proposed with the sentence they came from. Keep, edit or drop each one.</p>
+        </div>
+        <div class="step">
+          <div class="n">Step 3</div>
+          <h3>Log the decision</h3>
+          <p>It gets an ID, a status and a review date, and keeps a link back to the note — the evidence, not a paraphrase.</p>
+        </div>
+        <div class="step">
+          <div class="n">Step 4</div>
+          <h3>Check in later</h3>
+          <p>On track or needs attention, with its follow-ups listed underneath and the review date in your calendar.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="inside">
+      <div class="blockhead">
+        <h2>What is actually inside.</h2>
+        <p>Small, complete features — each one works with the network switched off.</p>
+      </div>
+      <div class="grid">
+        <div class="card">
+          <h3><span class="gl" aria-hidden="true">⌕</span>Search that ranks</h3>
+          <p>A real index over notes, decisions and follow-ups. Quoted phrases, prefixes and <kbd>type:task</kbd> filters, with the matching words highlighted.</p>
+        </div>
+        <div class="card">
+          <h3><span class="gl" aria-hidden="true">✓</span>Decision ledger</h3>
+          <p>Numbered entries with status, alternatives considered, evidence attachments and a check-in you can date.</p>
+        </div>
+        <div class="card">
+          <h3><span class="gl" aria-hidden="true">◷</span>Reminders &amp; calendar</h3>
+          <p>In-app reminders, optional browser notifications, and a one-click <b>.ics</b> export for Google, Apple or Outlook calendars.</p>
+        </div>
+        <div class="card">
+          <h3><span class="gl" aria-hidden="true">▤</span>Inbox &amp; Story</h3>
+          <p>Raw captures land in an inbox; the Story tab assembles what you have, with the sources it drew from.</p>
+        </div>
+        <div class="card">
+          <h3><span class="gl" aria-hidden="true">✦</span>Fifteen looks</h3>
+          <p>Garden, Ocean, Clay, Night, Glass, Blueprint, High contrast and more — including a dark theme for late work.</p>
+        </div>
+        <div class="card">
+          <h3><span class="gl" aria-hidden="true">⤓</span>Portable by design</h3>
+          <p>Back up the whole vault as JSON, restore it on another machine, or download the complete app as a ZIP.</p>
+        </div>
+        <div class="card">
+          <h3><span class="gl" aria-hidden="true">⛶</span>Installs like an app</h3>
+          <p>Add it to your home screen or dock. The service worker caches the shell, so the second visit opens instantly, offline.</p>
+        </div>
+        <div class="card">
+          <h3><span class="gl" aria-hidden="true">◐</span>Keyboard first</h3>
+          <p><kbd>Ctrl</kbd> <kbd>K</kbd> jumps to search, <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>P</kbd> opens actions and vault search in one box, <kbd>Ctrl</kbd> <kbd>1</kbd>–<kbd>6</kbd> moves between views.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="block" id="privacy" style="border-bottom:0">
+      <div class="band">
+        <div>
+          <h2>There is no account, because there is nothing to log in to.</h2>
+          <p>TaskMeet is a folder of static files. Your notes are written to this browser's own storage, attachments to its own database. Nothing is uploaded, nothing is measured, nothing is shared.</p>
+        </div>
+        <div class="list">
+          <div><b>0</b> requests to any third-party server</div>
+          <div><b>0</b> analytics scripts, fonts or CDNs</div>
+          <div><b>localStorage</b> for the vault, IndexedDB for files</div>
+          <div><b>1 file</b> exports everything, any time</div>
+          <a class="btn" href="play/" style="margin-top:6px">Open the app <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <div>TaskMeet · built by <a href="https://drsamonline.github.io" rel="noopener">Dr Sohil Momin</a> · offline, no accounts</div>
+      <div class="links">
+        <a href="play/">The app</a>
+        <a href="https://github.com/drsamonline/TaskMeet">Source</a>
+        <a href="https://github.com/drsamonline/TaskMeet/blob/main/PRIVACY.md">Privacy</a>
+        <a href="https://github.com/drsamonline/TaskMeet/blob/main/docs/play/sw.js">Offline cache</a>
+      </div>
+    </footer>
+
+  </div>
+</main>
+</body>
+</html>

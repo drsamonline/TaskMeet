@@ -1,0 +1,10 @@
+{
+  "_note": "Pages are set by hand. A sweep must not create a second landing page, must not overwrite `landing` or `app`, and must not restore anything in `deleted`.",
+  "manual": true,
+  "landing": "docs/index.html",
+  "app": "docs/play/index.html",
+  "deleted": [
+    { "path": "index.html", "reason": "the app moved to docs/play/ so GitHub Pages can serve it at /TaskMeet/play/" }
+  ],
+  "updated": "2026-11-29"
+}

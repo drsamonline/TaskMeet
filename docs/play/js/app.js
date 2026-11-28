@@ -1,0 +1,1489 @@
+(() => {
+  'use strict';
+
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+  const modal = $('#modal');
+  const panel = $('#modalPanel');
+  // Renamed from 'daydoc-preview-v2' when this became TaskMeet. The old key is still
+  // read on first load and still written, so a tab running the previous build (or a
+  // bookmark of it) never loses the vault.
+  const STORAGE_KEY = 'taskmeet-vault-v1';
+  const LEGACY_STORAGE_KEY = 'daydoc-preview-v2';
+  let toastTimer;
+  let reminderTimer;
+  let previousFocus = null;
+  let searchIndex = null;
+  const storyObjectUrls = new Set();
+
+  const initialState = {
+    decisions: [
+      ['DR-0018', 'Use Okta for SSO', 'Accepted', 'Mar 10, 2026', 'Product sync', 'Meets security review and gives us room to scale.'],
+      ['DR-0017', 'Keep the weekly release cadence', 'Accepted', 'Mar 6, 2026', 'Team retro', 'Ship smaller changes every Thursday; reserve Friday for feedback and fixes.'],
+      ['DR-0016', 'Move onboarding to a guided checklist', 'Proposed', 'Mar 5, 2026', 'Onboarding review', 'Pilot a lighter first-run checklist with five new accounts.'],
+      ['DR-0015', 'Retire the legacy status page', 'Superseded', 'Feb 28, 2026', 'Platform meeting', 'Replace the legacy status page with the hosted incident page.']
+    ],
+    tasks: [
+      { id: 'sample-task-1', text: 'Send security review notes to Maya', context: 'Product sync · due today', done: false },
+      { id: 'sample-task-2', text: 'Confirm trial cohort with customer success', context: 'Onboarding experiment · tomorrow', done: false },
+      { id: 'sample-task-3', text: 'Review the support handoff draft', context: 'Support process · Friday', done: false }
+    ],
+    inbox: [],
+    reminders: [],
+    meetingTemplates: [
+      { name: 'Weekly sync', body: '## Updates\n\n## Decisions\n\n## Action items\n- Owner:  · Due: \n\n## Open questions\n' },
+      { name: 'Project check-in', body: '## Progress\n\n## Risks or blockers\n\n## Decisions needed\n\n## Next steps\n- Owner:  · Due: \n' }
+    ],
+    plan: '',
+    notificationsEnabled: false
+  };
+  let state;
+  try {
+    state = {
+      ...initialState,
+      ...JSON.parse(localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY) || '{}')
+    };
+  } catch (_) {
+    state = {
+      ...initialState
+    };
+  }
+
+  state.decisions = Array.isArray(state.decisions) ? state.decisions.filter(item => Array.isArray(item) && item.length >= 6) : [...initialState.decisions];
+  state.inbox = (Array.isArray(state.inbox) ? state.inbox : []).filter(item => item && typeof item === 'object').map((item, index) => ({ ...item, id: item.id || `note-${Date.now()}-${index}` }));
+  state.tasks = (Array.isArray(state.tasks) ? state.tasks : []).filter(task => task && typeof task === 'object').map((task, index) => ({ ...task, id: task.id || `task-${Date.now()}-${index}` }));
+  state.reminders = Array.isArray(state.reminders) ? state.reminders.filter(item => item && typeof item === 'object') : [];
+  state.meetingTemplates = Array.isArray(state.meetingTemplates) ? state.meetingTemplates.filter(item => item && typeof item.name === 'string' && typeof item.body === 'string') : [...initialState.meetingTemplates];
+  state.storyMedia = (Array.isArray(state.storyMedia) ? state.storyMedia : [])
+    .filter(item => item && typeof item === 'object' && item.id != null)
+    .map(item => ({
+      ...item,
+      id: String(item.id),
+      name: typeof item.name === 'string' ? item.name : 'Attachment',
+      size: Number.isFinite(Number(item.size)) ? Math.max(0, Number(item.size)) : 0,
+      originalSize: Number.isFinite(Number(item.originalSize)) ? Math.max(0, Number(item.originalSize)) : 0
+    }));
+  state.profileName = typeof state.profileName === 'string' ? state.profileName : 'Alex Lee';
+  // Use a fresh onboarding flag so older saved previews still get the welcome tour.
+  state.welcomeGuideSeen = state.welcomeGuideSeen === true;
+  // A concise set of genuinely different looks; older saved choices map to the closest style.
+  const THEME_CATALOG = [
+    ['garden', '❀', 'Garden', 'Sage, calm, and natural', ['#176b55', '#d8eadf', '#f4f8f3']],
+    ['ocean', '🌊', 'Ocean', 'Cool blue with a flowing, airy feel', ['#286d82', '#c7e0e8', '#edf6f8']],
+    ['clay', '☀️', 'Clay', 'Warm terracotta and sunlit paper', ['#a85e3c', '#e8c7ad', '#faf1e8']],
+    ['night', '🌙', 'Night', 'Deep forest tones for low-light work', ['#78b59b', '#35453c', '#202925']],
+    ['win11', '▦', 'Glass', 'Soft blue acrylic and crisp surfaces', ['#0878d4', '#cbe4fb', '#f3f6fb']],
+    ['nokia', '◆', 'Color tiles', 'Bright, playful blocks of color', ['#e84a58', '#1eaaa3', '#f0f3f2']],
+    ['galaxy', '✦', 'Galaxy', 'Cosmic violet on a midnight canvas', ['#ac8cff', '#38245d', '#0c1020']],
+    ['anime', '🌸', 'Sakura', 'Blush pink with a soft illustrated mood', ['#d65391', '#f8c8df', '#fff1f7']],
+    ['cyberpunk', '⚡', 'Neon', 'High-energy magenta after dark', ['#ff43d1', '#302040', '#120d1b']],
+    ['newsroom', '📰', 'Editorial', 'Ink, warm paper, and signal red', ['#b13c38', '#e8ded1', '#f8f5ef']],
+    ['highcontrast', '◐', 'High contrast', 'Bold edges and easy-to-read controls', ['#064fc4', '#d7e4ff', '#ffffff']],
+    ['blueprint', '📐', 'Blueprint', 'Drafting-table blue with a subtle grid', ['#1764af', '#c9def5', '#eef5ff']],
+    ['coffee', '☕', 'Coffee', 'Roasted browns and paper warmth', ['#81583f', '#e3cbb4', '#f8f1e8']],
+    ['retro', '📼', 'Retro', 'Analog warmth with a nostalgic finish', ['#d85b37', '#efc378', '#fff3dc']],
+    ['waterfall', '💧', 'Waterfall', 'Mist, stone, and cool flowing blue', ['#267e9c', '#c8e9f1', '#eef9fb']]
+  ];
+  const THEME_ALIASES = {
+    win10:'win11', aero:'win11', xp:'win11', nature:'garden', forest:'garden', wellness:'garden', home:'garden', village:'garden',
+    waterfall:'waterfall', beach:'ocean', arctic:'ocean', oceanic:'ocean', globe:'ocean', doctor:'ocean', atoms:'ocean',
+    desert:'clay', sunset:'clay', teacher:'clay', town:'clay', car:'clay',
+    dark:'night', gamer:'cyberpunk', arcade:'cyberpunk', pixel:'cyberpunk', programmer:'cyberpunk', hacker:'cyberpunk', bolt:'cyberpunk',
+    tech:'blueprint', professional:'blueprint', city:'blueprint', train:'blueprint', bus:'blueprint', physics:'blueprint', maths:'blueprint', superpower:'blueprint',
+    sakura:'anime', pastel:'anime', lavender:'anime', studio:'anime', abstract:'anime', iconic:'anime', largeicon:'anime',
+    minimal:'highcontrast', minimalicon:'highcontrast', textonly:'highcontrast', micro:'highcontrast', retrobw:'highcontrast',
+    aurora:'galaxy', moon:'galaxy', wizard:'galaxy', rocket:'galaxy', villain:'galaxy', horror:'galaxy', zombie:'galaxy', apocalypse:'galaxy',
+    samurai:'newsroom', ninja:'newsroom', mortalkombat:'newsroom', streetfighter:'newsroom', minecraft:'garden', roblox:'nokia', cod:'night',
+    atoms:'ocean', waterfall:'waterfall', retro:'retro', coffee:'coffee'
+  };
+  const availableThemes = THEME_CATALOG.map(([id]) => id);
+  state.mood = THEME_ALIASES[state.mood] || (availableThemes.includes(state.mood) ? state.mood : 'garden');
+  state.features = { decisions: true, tasks: true, story: true, attachments: true, reminders: true, ...(state.features || {}) };
+
+  function save() {
+    searchIndex = null; // the vault changed; rebuilt lazily on the next query
+    try {
+      const payload = JSON.stringify(state);
+      localStorage.setItem(STORAGE_KEY, payload);
+      localStorage.setItem(LEGACY_STORAGE_KEY, payload);
+    } catch (_) {
+      notify('Could not save locally. Check this browser’s storage settings.');
+    }
+    scheduleReminderCheck();
+  }
+
+  function escapeHTML(value) {
+    return String(value).replace(/[&<>"']/g, c => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    } [c]));
+  }
+
+  function notify(message, options = {}) {
+    const toast = $('#toast');
+    if (toast) {
+      toast.replaceChildren(document.createTextNode(message));
+      if (options.action && typeof options.onAction === 'function') {
+        const action = document.createElement('button');
+        action.type = 'button';
+        action.className = 'ml-3 shrink-0 font-semibold underline underline-offset-2';
+        action.textContent = options.action;
+        action.onclick = () => { clearTimeout(toastTimer); toast.classList.add('hidden'); options.onAction(); };
+        toast.append(action);
+      }
+      toast.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.add('hidden'), 4500);
+    }
+    if (options.system && state.notificationsEnabled && 'Notification' in window && Notification.permission === 'granted') {
+      new Notification(options.title || 'Note reminder', {
+        body: message
+      });
+    }
+  }
+
+  function openModal(title, content, subtitle = '') {
+    previousFocus = document.activeElement;
+    panel.innerHTML = `<div class="px-5 py-4 border-b border-[#edf0ec] flex items-center justify-between"><div><h2 id="modalTitle" class="font-heading font-bold text-[16px] tracking-[-.4px] m-0">${escapeHTML(title)}</h2>${subtitle ? `<p class="text-[11px] text-[#89938b] mt-1 mb-0">${escapeHTML(subtitle)}</p>` : ''}</div><button class="close-modal w-8 h-8 rounded-lg hover:bg-[#f2f5f1] text-[#88928a] text-xl" aria-label="Close">×</button></div><div class="p-5">${content}</div>`;
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('tabindex', '-1');
+    panel.setAttribute('aria-modal', 'true');
+    panel.setAttribute('aria-labelledby', 'modalTitle');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    $('.close-modal', panel).onclick = closeModal;
+    setTimeout(() => ($('[autofocus]', panel) || $('.close-modal', panel))?.focus(), 0);
+    modal.onclick = e => {
+      if (e.target === modal) closeModal();
+    };
+  }
+
+  function revokeStoryObjectUrls() {
+    storyObjectUrls.forEach(url => URL.revokeObjectURL(url));
+    storyObjectUrls.clear();
+  }
+
+  function closeModal() {
+    if (!modal || modal.classList.contains('hidden')) return;
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+    if (previousFocus?.isConnected) previousFocus.focus();
+    previousFocus = null;
+    panel.classList.remove('max-w-[900px]');
+    panel.classList.add('max-w-[520px]');
+    revokeStoryObjectUrls();
+  }
+
+  function capture() {
+         openModal('Quick capture', `<p class="text-[12px] text-[#77827a] mt-0 mb-4">Save a thought to your local inbox. Nothing leaves this browser.</p>        <textarea id="captureText" autofocus rows="5" placeholder="A decision, a meeting note, something to remember…" class="w-full rounded-xl border border-[#dfe6df] p-3.5 text-[13px] outline-none focus:border-[#77a389] resize-y"></textarea><div id="captureRelated" class="mt-2" aria-live="polite"></div>${filePicker('captureFiles')}<div class="flex flex-wrap items-center justify-between gap-2 mt-3"><div class="flex flex-wrap gap-2"><button class="type-chip selected" data-type="Note">Note</button><button class="type-chip" data-type="Meeting">Meeting</button><button class="type-chip" data-type="Decision">Decision</button><button class="type-chip" data-type="Task">Task</button></div><button id="analyzeCapture" class="rounded-lg border border-[#dfe6df] px-3 py-2 text-[10px] font-semibold text-[#287457] hover:bg-[#f6f9f6]">Analyze locally ✦</button></div><div id="lensResult" class="hidden mt-3 rounded-xl border border-[#e4ece5] bg-[#f8faf7] p-3"></div><div class="flex justify-between items-center mt-5"><span class="text-[10px] text-[#a0a8a1]">Saved on this device</span><button id="saveCapture" class="rounded-lg bg-[#176b55] px-4 py-2.5 text-[11px] font-semibold text-white">Save capture</button></div>`); 
+           attachRelatedHints($('#captureText'), $('#captureRelated'));
+           $$('.type-chip', panel).forEach(button => button.onclick = () => {
+        $$('.type-chip', panel).forEach(item => item.classList.remove('selected'));
+        button.classList.add('selected');
+      });
+
+     $('#analyzeCapture').onclick = () => {
+       const text = $('#captureText').value.trim();
+       if (!text) {
+         $('#captureText').focus();
+         notify('Add a few lines first and I’ll look for decisions and follow-ups.');
+         return;
+       }
+               const result = (window.NoteLens || window.DayDocLens)?.analyze(text);
+       const box = $('#lensResult');
+       if (!result || !box) {
+         notify('Local note analysis is unavailable in this browser.');
+         return;
+       }
+       const decisionRows = result.decisions.map(item => `<li class="mt-1"><span class="font-semibold">Decision signal:</span> ${escapeHTML(item.title)}</li>`).join('');
+       const actionRows = result.actions.slice(0, 3).map(item => `<li class="mt-1">${escapeHTML(item)}</li>`).join('');
+       const questions = result.questions.slice(0, 2).map(item => `<li class="mt-1">${escapeHTML(item)}</li>`).join('');
+       box.innerHTML = `<div class="flex items-center justify-between gap-2"><div class="text-[10px] font-bold uppercase tracking-[.8px] text-[#567661]">Note Lens · local analysis</div><span class="text-[9px] text-[#93a098]">No upload</span></div><p class="text-[11px] leading-relaxed text-[#58645b] mt-2 mb-2">${escapeHTML(result.summary)}</p><div class="flex flex-wrap gap-1.5 mb-2">${result.signals.map(item => `<span class="rounded-full bg-white border border-[#e6ece6] px-2 py-1 text-[9px] text-[#728078]">${escapeHTML(item)}</span>`).join('')}</div>${decisionRows || actionRows || questions ? `<ul class="m-0 pl-4 text-[10px] leading-relaxed text-[#68756c]">${decisionRows}${actionRows}${questions}</ul>` : '<p class="text-[10px] text-[#87918a] mt-2 mb-0">No obvious decision, action, or open question. Treat this as a reading aid, not a verdict.</p>'}${result.topics.length ? `<div class="mt-2 text-[9px] text-[#9aa39c]">Topics: ${result.topics.map(escapeHTML).join(' · ')}</div>` : ''}`;
+       box.classList.remove('hidden');
+     };
+           $('#saveCapture').onclick = async () => {
+            const text = $('#captureText').value.trim();
+       if (!text) {
+         $('#captureText').focus();
+         return;
+       }
+       const note = { id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, text, type: $('.type-chip.selected', panel)?.dataset.type || 'Note', date: new Date().toLocaleDateString() };
+       state.inbox.unshift(note);
+       await storeFiles($('#captureFiles').files, 'note', note.id);
+       save();
+       closeModal();
+       notify('Capture saved to your inbox.');
+    };
+    setTimeout(() => $('#captureText')?.focus(), 30);
+  }
+  $('#captureBtn')?.addEventListener('click', capture);
+  $('#headerCapture')?.addEventListener('click', capture);
+
+  // Turn raw meeting notes into reviewable decision proposals and follow-up tasks.
+  function nextDecisionId() {
+    const largest = state.decisions.reduce((max, decision) => {
+      const match = String(decision[0]).match(/DR-(\d+)/);
+      return match ? Math.max(max, Number(match[1])) : max;
+    }, 0);
+    return `DR-${String(largest + 1).padStart(4, '0')}`;
+  }
+
+    function processMeeting() {
+     const templateOptions = state.meetingTemplates.map((template, index) => `<option value="${index}">${escapeHTML(template.name)}</option>`).join('');
+     openModal('Meeting to decisions', `<p class="text-[12px] text-[#77827a] mt-0 mb-3">Paste meeting notes. Decisions and actions are detected locally; you review everything before it enters your ledger.</p><div class="mb-2 flex flex-wrap items-center gap-2"><label for="meetingTemplate" class="text-[10px] font-semibold text-[#69766d]">Start from a template</label><select id="meetingTemplate" class="rounded-lg border border-[#dfe6df] bg-white px-2 py-1.5 text-[10px]"><option value="">Blank meeting</option>${templateOptions}</select><button type="button" id="saveMeetingTemplate" class="text-[10px] font-semibold text-[#287457]">Save current as template</button></div><textarea id="meetingText" rows="8" placeholder="Paste a transcript or meeting note…\\n\\nExample: We decided to use Okta for SSO. Maya will send the security review by Friday." class="w-full rounded-xl border border-[#dfe6df] p-3.5 text-[12px] outline-none focus:border-[#77a389]"></textarea><div id="meetingCarryover" class="mt-3"></div><div id="meetingRelated" class="mt-2" aria-live="polite"></div>${filePicker('meetingFiles')}<div class="flex justify-between items-center mt-4"><span class="text-[10px] text-[#98a199]">Offline · nothing is uploaded</span><button id="scanMeeting" class="rounded-lg bg-[#176b55] px-4 py-2.5 text-[11px] font-semibold text-white">Find decisions</button></div>`);
+               renderMeetingCarryover();
+      attachRelatedHints($('#meetingText'), $('#meetingRelated'));
+      $('#meetingTemplate').onchange = event => {
+        const template = state.meetingTemplates[Number(event.target.value)];
+        if (template) $('#meetingText').value = template.body;
+      };
+      $('#saveMeetingTemplate').onclick = () => {
+        const body = $('#meetingText').value.trim();
+        if (!body) { notify('Add a meeting outline before saving it as a template.'); return; }
+        const name = window.prompt('Name this meeting template:');
+        if (!name?.trim()) return;
+        state.meetingTemplates.unshift({ name: name.trim().slice(0, 60), body });
+        save();
+        const select = $('#meetingTemplate');
+        select.insertAdjacentHTML('afterbegin', `<option value="0">${escapeHTML(name.trim().slice(0, 60))}</option>`);
+        select.value = '0';
+        notify('Meeting template saved on this device.');
+      };
+      $('#scanMeeting').onclick = async () => {
+      const transcript = $('#meetingText').value.trim();
+      if (!transcript) {
+        $('#meetingText').focus();
+        return;
+      }
+                     const lens = (window.NoteLens || window.DayDocLens)?.analyze(transcript);
+        const sentences = transcript.split(/(?<=[.!?])\s+|\n+/).map(s => s.trim()).filter(Boolean);
+        const decisionPattern = /\b(we decided|let['’]?s go with|final call is|agreed to|we agreed|decided to|the decision is|we will use|we chose|we choose|approved|will adopt|going with)\b/i;
+        const actionPattern = /\b(action item|to[- ]?do|follow[- ]?up|need to|should |will (send|review|confirm|share|schedule|update|check|draft|create|deliver|ask|contact|prepare|finish)|owner:)\b/i;
+       const candidates = [...new Set([...(lens?.decisions.map(item => item.source) || []), ...sentences.filter(sentence => decisionPattern.test(sentence))])];
+       const actions = [...new Set([...(lens?.actions || []), ...sentences.filter(sentence => actionPattern.test(sentence) && !candidates.includes(sentence))])];
+             const meeting = { id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, text: transcript, type: 'Meeting', date: new Date().toLocaleDateString() };
+       state.inbox.unshift(meeting);
+       await storeFiles($('#meetingFiles').files, 'note', meeting.id);
+       save();
+               renderMeetingReview(candidates, actions, meeting);
+    };
+  }
+
+  function renderMeetingReview(candidates, actions, meeting) {
+    const render = () => {
+      const decisionCards = candidates.map((text, index) => `<div class="rounded-xl border border-[#e9eee9] p-3 mb-2"><div class="text-[9px] uppercase tracking-wider text-[#8b978e] mb-2">Candidate ${index + 1} · Proposed</div><input class="meeting-decision w-full rounded-lg border border-[#dfe6df] px-3 py-2 text-[12px]" data-index="${index}" value="${escapeHTML(text)}"><div class="flex justify-end gap-2 mt-2"><button class="reject-candidate rounded-lg border border-[#e3e9e3] px-3 py-1.5 text-[10px] text-[#77827a]" data-index="${index}">Ignore</button><button class="approve-candidate rounded-lg bg-[#176b55] px-3 py-1.5 text-[10px] font-semibold text-white" data-index="${index}">Add as proposal</button></div></div>`).join('');
+      const actionRows = actions.map((text, index) => `<label class="flex items-start gap-2 py-2 text-[11px] text-[#526057]"><input type="checkbox" class="meeting-action mt-0.5 accent-[#176b55]" data-index="${index}" checked><span>${escapeHTML(text)}</span></label>`).join('');
+      openModal('Review meeting takeaways', `<p class="text-[11px] text-[#87918a] mt-0 mb-4">The meeting note is saved in your inbox. Choose what becomes a decision or task—nothing is added without your approval.</p><div class="max-h-[48vh] overflow-y-auto">${decisionCards || '<div class="rounded-xl bg-[#f6f8f5] p-4 text-[11px] text-[#77827a]">No clear decision phrases found. Your source note is saved; you can log decisions from the ledger any time.</div>'}${actions.length ? `<div class="border-t border-[#edf0ec] mt-4 pt-3"><h3 class="text-[11px] font-semibold mb-1">Possible action items</h3>${actionRows}</div>` : ''}</div><div class="flex justify-between items-center border-t border-[#edf0ec] mt-4 pt-4"><span class="text-[10px] text-[#98a199]">${candidates.length} decision · ${actions.length} action${actions.length === 1 ? '' : 's'} found</span><button id="saveMeetingActions" class="rounded-lg border border-[#dfe6df] px-3 py-2 text-[10px] font-semibold text-[#287457]">Save selected tasks</button></div>`);
+      $$('.approve-candidate', panel).forEach(button => button.onclick = () => {
+        const index = Number(button.dataset.index);
+        const title = $(`.meeting-decision[data-index="${index}"]`, panel)?.value.trim();
+        if (!title) return;
+                 state.decisions.unshift([nextDecisionId(), title, 'Proposed', new Date().toLocaleDateString(), 'Meeting note', 'Extracted from a meeting note; awaiting review.', { sourceNoteId: meeting.id, confidence: 'Tentative', alternatives: '', reviewDue: '' }]);
+        candidates.splice(index, 1);
+        save();
+        render();
+        renderRadar();
+        notify('Decision added as a proposal.');
+      });
+      $$('.reject-candidate', panel).forEach(button => button.onclick = () => {
+        candidates.splice(Number(button.dataset.index), 1);
+        render();
+      });
+      $('#saveMeetingActions').onclick = () => {
+        const selected = $$('.meeting-action:checked', panel).map(box => actions[Number(box.dataset.index)]);
+                          selected.forEach(text => state.tasks.unshift({ id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, text, due: '', done: false, sourceNoteId: meeting.id, context: `Meeting · ${meeting.date}` }));
+         save();
+         renderDecisionConnection();
+         renderTasks();
+        renderRadar();
+        renderNotificationBadge();
+        closeModal();
+        notify(selected.length ? `${selected.length} follow-up task${selected.length === 1 ? '' : 's'} added.` : 'Meeting note saved.');
+      };
+    };
+    render();
+  }
+  $('#meetingCapture')?.addEventListener('click', processMeeting);
+
+  let storyDbPromise;
+  function storyDb() {
+    if (!('indexedDB' in window)) return Promise.reject(new Error('Local file storage is unavailable in this browser.'));
+    if (!storyDbPromise) storyDbPromise = new Promise((resolve, reject) => {
+      const request = indexedDB.open('daydoc-visual-story', 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('media', { keyPath: 'id' });
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    return storyDbPromise;
+  }
+  function mediaTransaction(mode, operation) {
+    return storyDb().then(db => new Promise((resolve, reject) => {
+      const transaction = db.transaction('media', mode);
+      const request = operation(transaction.objectStore('media'));
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+      transaction.onabort = () => reject(transaction.error || new Error('Local file storage failed.'));
+    }));
+  }
+  function putStoryMediaBatch(records) {
+    return storyDb().then(db => new Promise((resolve, reject) => {
+      const transaction = db.transaction('media', 'readwrite');
+      const store = transaction.objectStore('media');
+      records.forEach(record => store.put(record));
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error || new Error('Local file storage failed.'));
+      transaction.onabort = () => reject(transaction.error || new Error('Local file storage failed.'));
+    }));
+  }
+  const getStoryMedia = id => mediaTransaction('readonly', store => store.get(id));
+  const deleteStoryMedia = id => mediaTransaction('readwrite', store => store.delete(id));
+  const formatBytes = bytes => bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  async function prepareStoryFile(file) {
+    const image = /^image\/(jpeg|png|webp|gif|avif)$/i.test(file.type) || /\.(jpe?g|png|webp|gif|avif)$/i.test(file.name);
+    if (file.size > 20 * 1024 * 1024) throw new Error(`${file.name} is over the 20 MB file limit.`);
+    const id = `media-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+    if (image) {
+      if (!('createImageBitmap' in window)) throw new Error('This browser cannot resize images automatically.');
+      const bitmap = await createImageBitmap(file);
+      try {
+        const scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        const context = canvas.getContext('2d');
+        if (!context) throw new Error('Could not prepare this image in your browser.');
+        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise((resolve, reject) => canvas.toBlob(result => result ? resolve(result) : reject(new Error('Could not compress this image.')), 'image/webp', 0.78));
+        return { id, blob, encoding: '', meta: { id, name: file.name, type: 'image', mime: 'image/webp', size: blob.size, originalSize: file.size, caption: '', width: canvas.width, height: canvas.height, compressed: blob.size < file.size } };
+      } finally {
+        bitmap.close?.();
+      }
+    }
+    if (file.size > 12 * 1024 * 1024) throw new Error(`${file.name} is over the 12 MB document limit.`);
+    let blob = file;
+    let encoding = '';
+    if (file.size > 1024 && 'CompressionStream' in window) {
+      try {
+        const compressed = await new Response(file.stream().pipeThrough(new CompressionStream('gzip'))).blob();
+        if (compressed.size < file.size) {
+          blob = compressed;
+          encoding = 'gzip';
+        }
+      } catch (_) { /* Keep the original if browser compression is unavailable. */ }
+    }
+    return { id, blob, encoding, meta: { id, name: file.name, type: 'document', mime: file.type || 'application/octet-stream', size: blob.size, originalSize: file.size, caption: '', compressed: encoding === 'gzip' } };
+  }
+
+  function filePicker(id, label = 'Attach photos or documents') {
+    return `<div class="mt-3 flex flex-wrap items-center gap-2"><input id="${id}" type="file" multiple accept="image/*,.pdf,.txt,.md,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv" class="sr-only"><button type="button" class="choose-attachments rounded-lg border border-[#dfe6df] bg-white px-3 py-2 text-[10px] font-semibold text-[#287457]" data-input="${id}">＋ ${label}</button><span class="attachment-selection text-[9px] text-[#939d95]" data-selection="${id}">Up to 8 files · images optimized on this device</span></div>`;
+  }
+
+  async function storeFiles(files, ownerType, ownerId) {
+    const selected = [...(files || [])];
+    if (selected.length > 8) throw new Error('Choose up to 8 files at a time.');
+    if (!selected.length) return;
+
+    // Prepare first, then commit every file in one IndexedDB transaction so a
+    // quota or storage error cannot leave half a batch attached to the vault.
+    const prepared = [];
+    for (const file of selected) prepared.push(await prepareStoryFile(file));
+    await putStoryMediaBatch(prepared.map(item => ({ id: item.id, blob: item.blob, encoding: item.encoding })));
+    state.storyMedia.push(...prepared.map(item => ({ ...item.meta, ownerType, ownerId: String(ownerId) })));
+    save();
+    renderStoryPreview();
+  }
+
+  function attachmentsFor(ownerType, ownerId) {
+    return state.storyMedia.filter(item => (item.ownerType || 'story') === ownerType && String(item.ownerId || 'story') === String(ownerId));
+  }
+
+  function attachmentMarkup(ownerType, ownerId) {
+    const files = attachmentsFor(ownerType, ownerId);
+    if (!files.length) return '';
+    return `<div class="mt-2 flex flex-wrap gap-1.5">${files.map(item => `<button type="button" class="download-attachment inline-flex items-center gap-1 rounded-md border border-[#e7ece7] bg-[#f8faf7] px-2 py-1 text-[9px] text-[#63756a] hover:bg-[#edf4ef]" data-id="${escapeHTML(item.id)}">${item.type === 'image' ? '▧' : '▤'} ${escapeHTML(item.name)}</button>`).join('')}</div>`;
+  }
+
+  async function downloadAttachment(id) {
+    const item = state.storyMedia.find(media => media.id === id);
+    const record = await getStoryMedia(id);
+    if (!item || !record) throw new Error('Attachment unavailable.');
+    let blob = record.blob;
+          if (record.encoding === 'gzip') {
+        if (!('DecompressionStream' in window)) throw new Error('This browser cannot decompress the stored file.');
+        blob = await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
+      }
+    const url = URL.createObjectURL(new Blob([blob], { type: item.mime || 'application/octet-stream' }));
+    const link = document.createElement('a'); link.href = url; link.download = item.name; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  document.addEventListener('click', event => {
+    const choose = event.target.closest('.choose-attachments');
+    if (choose) { $(`#${choose.dataset.input}`)?.click(); return; }
+    const download = event.target.closest('.download-attachment');
+    if (download) downloadAttachment(download.dataset.id).catch(() => notify('Could not open this attachment.'));
+  });
+  document.addEventListener('change', event => {
+    if (event.target.matches('input[type="file"]')) {
+      const label = $(`[data-selection="${event.target.id}"]`);
+      if (label) label.textContent = [...event.target.files].map(file => file.name).join(' · ') || 'Up to 8 files · images optimized on this device';
+    }
+  });
+
+  async function renderStoryMedia() {
+    const grid = $('#storyMediaGrid', panel);
+         if (!grid) return;
+     revokeStoryObjectUrls();
+     grid.replaceChildren();
+     const mediaRecords = await Promise.all(state.storyMedia.map(async item => {
+       try { return await getStoryMedia(item.id); } catch (_) { return null; }
+     }));
+     for (let index = 0; index < state.storyMedia.length; index += 1) {
+       const item = state.storyMedia[index];
+       const record = mediaRecords[index];
+               if (modal.classList.contains('hidden') || !$('#storyMediaGrid', panel)) return;
+      const card = document.createElement('article');
+      card.className = 'group overflow-hidden rounded-xl border border-[#e7ece7] bg-white';
+      if (!record) {
+        card.innerHTML = `<div class="flex h-28 items-center justify-center bg-[#f4f7f3] text-[11px] text-[#87918a]">File unavailable</div><div class="p-3"><div class="truncate text-[10px] font-semibold">${escapeHTML(item.name)}</div><button class="remove-story-media mt-2 text-[10px] text-[#9a6259]" data-id="${escapeHTML(item.id)}">Remove</button></div>`;
+      } else if (item.type === 'image') {
+        const url = URL.createObjectURL(record.blob);
+        storyObjectUrls.add(url);
+        card.innerHTML = `<img loading="lazy" decoding="async" src="${url}" alt="${escapeHTML(item.caption || item.name)}" class="h-36 w-full bg-[#f4f7f3] object-cover"><div class="p-3"><input class="story-caption w-full rounded-lg border border-[#edf0ec] px-2.5 py-2 text-[10px] outline-none focus:border-[#91b29a]" data-id="${escapeHTML(item.id)}" value="${escapeHTML(item.caption || '')}" placeholder="Add a caption…"><div class="mt-2 flex items-center justify-between"><span class="text-[9px] text-[#929c94]">${formatBytes(item.originalSize)} → ${formatBytes(item.size)} · ${item.compressed ? 'compressed' : 'optimized'}</span><span class="flex gap-2"><button class="move-story-media text-[10px] text-[#64756a]" data-id="${escapeHTML(item.id)}" data-direction="-1" aria-label="Move earlier" ${index === 0 ? 'disabled' : ''}>↑</button><button class="move-story-media text-[10px] text-[#64756a]" data-id="${escapeHTML(item.id)}" data-direction="1" aria-label="Move later" ${index === state.storyMedia.length - 1 ? 'disabled' : ''}>↓</button><button class="remove-story-media text-[10px] text-[#9a6259]" data-id="${escapeHTML(item.id)}" aria-label="Remove image">×</button></span></div></div>`;
+      } else {
+        const ext = item.name.split('.').pop().toUpperCase().slice(0, 5);
+        card.innerHTML = `<div class="flex h-36 flex-col items-center justify-center bg-[#f4f7f3] text-[#68816f]"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 3.75h7l4.25 4.5v12H7a2 2 0 0 1-2-2v-12.5a2 2 0 0 1 2-2Z" stroke="currentColor" stroke-width="1.5"/><path d="M14 4v5h4M8 14h8M8 17h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span class="mt-2 text-[9px] font-bold tracking-wider">${escapeHTML(ext || 'FILE')}</span></div><div class="p-3"><div class="truncate text-[10px] font-semibold" title="${escapeHTML(item.name)}">${escapeHTML(item.name)}</div><div class="mt-1 text-[9px] text-[#929c94]">${formatBytes(item.originalSize)}${item.compressed ? ` → ${formatBytes(item.size)} · compressed` : ` · ${formatBytes(item.size)}`}</div><div class="mt-2 flex items-center justify-between"><button class="download-story-media text-[10px] font-semibold text-[#287457]" data-id="${escapeHTML(item.id)}">Download</button><span class="flex gap-2"><button class="move-story-media text-[10px] text-[#64756a]" data-id="${escapeHTML(item.id)}" data-direction="-1" aria-label="Move earlier" ${index === 0 ? 'disabled' : ''}>↑</button><button class="move-story-media text-[10px] text-[#64756a]" data-id="${escapeHTML(item.id)}" data-direction="1" aria-label="Move later" ${index === state.storyMedia.length - 1 ? 'disabled' : ''}>↓</button><button class="remove-story-media text-[10px] text-[#9a6259]" data-id="${escapeHTML(item.id)}" aria-label="Remove file">×</button></span></div></div>`;
+      }
+      grid.append(card);
+    }
+    const info = $('#storyStorageInfo', panel);
+    if (info) {
+      const total = state.storyMedia.reduce((sum, item) => sum + item.size, 0);
+      info.textContent = `${state.storyMedia.length} keepsake${state.storyMedia.length === 1 ? '' : 's'} · ${formatBytes(total)} stored on this device`;
+    }
+    $$('.story-caption', grid).forEach(input => input.onchange = () => {
+      const item = state.storyMedia.find(media => media.id === input.dataset.id);
+      if (item) { item.caption = input.value.trim(); save(); }
+    });
+    $$('.remove-story-media', grid).forEach(button => button.onclick = async () => {
+      const id = button.dataset.id;
+      state.storyMedia = state.storyMedia.filter(item => item.id !== id);
+      try { await deleteStoryMedia(id); } catch (_) { /* Metadata can still be removed. */ }
+      save(); renderStoryMedia(); renderStoryPreview();
+      notify('Keepsake removed from your story.');
+    });
+    $$('.move-story-media', grid).forEach(button => button.onclick = () => {
+      const index = state.storyMedia.findIndex(item => item.id === button.dataset.id);
+      const next = index + Number(button.dataset.direction);
+      if (index < 0 || next < 0 || next >= state.storyMedia.length) return;
+      [state.storyMedia[index], state.storyMedia[next]] = [state.storyMedia[next], state.storyMedia[index]];
+      save(); renderStoryMedia(); renderStoryPreview();
+    });
+    $$('.download-story-media', grid).forEach(button => button.onclick = async () => {
+      try {
+        const item = state.storyMedia.find(media => media.id === button.dataset.id);
+        const record = await getStoryMedia(button.dataset.id);
+        if (!item || !record) throw new Error('That file is no longer available.');
+        let blob = record.blob;
+                 if (record.encoding === 'gzip') {
+           if (!('DecompressionStream' in window)) throw new Error('This browser cannot decompress the stored file.');
+           blob = await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
+         }
+        const url = URL.createObjectURL(new Blob([blob], { type: item.mime }));
+        const link = document.createElement('a'); link.href = url; link.download = item.name; link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (_) { notify('Could not prepare this file for download.'); }
+    });
+  }
+
+  async function addStoryFiles(files) {
+    const selected = [...files].slice(0, 8);
+    if (!selected.length) return;
+    const button = $('#addStoryFiles', panel);
+    if (button) { button.disabled = true; button.textContent = 'Preparing files…'; }
+    try { await storeFiles(selected, 'story', 'story'); }
+    catch (error) { notify(error.message || 'Could not store the selected files.'); }
+    await renderStoryMedia();
+    renderStoryPreview();
+    if (button) { button.disabled = false; button.innerHTML = '+ Add photos or files'; }
+  }
+
+  function renderStoryPreview() {
+    const preview = $('#storyPreview');
+    const count = $('#storyPreviewCount');
+    if (count) count.textContent = `${state.storyMedia.length} keepsake${state.storyMedia.length === 1 ? '' : 's'}`;
+    if (!preview) return;
+    preview.innerHTML = state.storyMedia.slice(0, 3).map(item => item.type === 'image'
+      ? `<span class="inline-flex h-9 w-12 items-center justify-center overflow-hidden rounded-md border border-white bg-[#eaf0e9]"><span class="text-[9px] text-[#77907d]">PHOTO</span></span>`
+      : `<span class="inline-flex h-9 items-center rounded-md border border-white bg-white px-2 text-[9px] font-bold text-[#77907d]">${escapeHTML(item.name.split('.').pop().toUpperCase().slice(0, 4) || 'FILE')}</span>`).join('');
+  }
+
+  function openStory() {
+    const story = (window.NoteLens || window.DayDocLens)?.makeStory(state);
+    if (!story) { notify('Story helper is unavailable in this browser.'); return; }
+    const sources = story.sources.length
+      ? `<div class="mt-3 text-[9px] leading-relaxed text-[#929c94]"><strong class="text-[#69766d]">Pulled from your vault:</strong> ${escapeHTML(story.sources.join(' · '))}</div>`
+      : '<div class="mt-3 text-[9px] text-[#929c94]">A blank page, ready for your first moment.</div>';
+    openModal('Story studio', `<div class="grid gap-5 lg:grid-cols-[1fr_1fr]"><div><div class="mb-3 flex items-center justify-between"><div><div class="text-[9px] font-bold uppercase tracking-[1px] text-[#799080]">The thread so far</div><p class="mt-1 mb-0 text-[10px] text-[#929b94]">A private narrative from your notes. Shape it in your own words.</p></div><span class="rounded-full bg-[#edf4ef] px-2 py-1 text-[9px] text-[#60806a]">Local only</span></div><label for="storyDraft" class="sr-only">Edit your story</label><textarea id="storyDraft" rows="11" class="w-full resize-y rounded-xl border border-[#dfe6df] bg-[#fbfcfa] p-3.5 text-[12px] leading-relaxed text-[#46534a] outline-none focus:border-[#77a389]">${escapeHTML(state.story || story.text)}</textarea>${sources}<div class="mt-4 flex flex-wrap items-center justify-between gap-2"><span class="text-[9px] text-[#a0a8a1]">Notes, decisions & next steps</span><div class="flex gap-2"><button id="copyStory" class="rounded-lg border border-[#dfe6df] px-3 py-2 text-[10px] font-semibold text-[#627067]">Copy</button><button id="saveStory" class="rounded-lg bg-[#176b55] px-3 py-2 text-[10px] font-semibold text-white">Save story</button></div></div></div><div><div class="mb-3"><div class="text-[9px] font-bold uppercase tracking-[1px] text-[#799080]">The moments behind it</div><p class="mt-1 mb-0 text-[10px] text-[#929b94]">Add photos and documents. Images shrink automatically; documents are compressed when your browser supports it.</p></div><div id="storyDropzone" class="rounded-xl border border-dashed border-[#cbd9ce] bg-[#f7faf7] p-4 text-center transition hover:border-[#84a68e]"><input id="storyFileInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif,.pdf,.txt,.md,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv" multiple class="hidden"><button id="addStoryFiles" type="button" class="rounded-lg bg-[#176b55] px-4 py-2.5 text-[10px] font-semibold text-white">+ Add photos or files</button><p class="mt-2 mb-0 text-[9px] text-[#87918a]">Drop them here · up to 8 at once · max 20 MB each</p></div><div id="storyMediaGrid" class="mt-3 grid max-h-[44vh] grid-cols-2 gap-3 overflow-y-auto pr-1 sm:grid-cols-3"></div><div id="storyStorageInfo" class="mt-3 text-[9px] text-[#929b94]">Saved privately in this browser</div></div></div>`);
+    panel.classList.remove('max-w-[520px]');
+    panel.classList.add('max-w-[900px]');
+    $('#addStoryFiles').onclick = () => $('#storyFileInput').click();
+    $('#storyFileInput').onchange = event => { addStoryFiles(event.target.files); event.target.value = ''; };
+    const dropzone = $('#storyDropzone');
+    ['dragenter', 'dragover'].forEach(name => dropzone.addEventListener(name, event => { event.preventDefault(); dropzone.classList.add('ring-2', 'ring-[#b7cbb9]'); }));
+    ['dragleave', 'drop'].forEach(name => dropzone.addEventListener(name, event => { event.preventDefault(); dropzone.classList.remove('ring-2', 'ring-[#b7cbb9]'); }));
+    dropzone.addEventListener('drop', event => addStoryFiles(event.dataTransfer.files));
+    $('#saveStory').onclick = () => { state.story = $('#storyDraft').value.trim(); save(); closeModal(); notify('Your story is saved in this browser.'); };
+    $('#copyStory').onclick = async () => {
+      const text = $('#storyDraft').value;
+      try { await navigator.clipboard.writeText(text); notify('Story copied to clipboard.'); }
+      catch (_) { $('#storyDraft').select(); document.execCommand('copy'); notify('Story selected; copy it with your keyboard.'); }
+    };
+    renderStoryMedia();
+  }
+  $('#storyBtn')?.addEventListener('click', () => $('.sidebar-link[data-view="Story"]')?.click());
+  renderStoryPreview();
+  $('#modal')?.addEventListener('click', event => {
+    if (event.target.closest('.close-modal') && panel.classList.contains('max-w-[900px]')) {
+      panel.classList.remove('max-w-[900px]'); panel.classList.add('max-w-[520px]');
+    }
+  });
+
+  const viewContent = {
+         Decisions: `<div class="mb-7"><div class="text-[11px] uppercase tracking-[1.3px] text-[#87928a] font-bold mb-2">A record of what you chose</div><h1 class="font-heading text-[32px] tracking-[-1.2px] font-bold m-0">Decision ledger<span class="text-[#7da18c]">.</span></h1><p class="text-[13px] text-[#87918a] mt-2">Decisions are first-class. Notes are the evidence.</p></div><div class="rounded-[15px] bg-white border border-[#e7ebe6] overflow-hidden"><div class="px-5 py-4 border-b border-[#edf0ec] flex items-center justify-between"><div id="decisionCount" class="text-[12px] font-semibold"></div><button id="newDecision" class="rounded-lg bg-[#176b55] px-3 py-2 text-[10px] font-semibold text-white">+ Log a decision</button></div><div id="ledgerRows"></div></div>`,
+    Inbox: `<div class="mb-7"><div class="text-[11px] uppercase tracking-[1.3px] text-[#87928a] font-bold mb-2">Unsorted, never forgotten</div><h1 class="font-heading text-[32px] font-bold m-0">Your inbox<span class="text-[#7da18c]">.</span></h1><p class="text-[13px] text-[#87918a] mt-2">Captures stay here until you decide where they belong.</p></div><div id="inboxRows" class="rounded-[15px] bg-white border border-[#e7ebe6] p-5"></div><button id="inboxCapture" class="mt-4 rounded-lg bg-[#176b55] px-4 py-2.5 text-[11px] font-semibold text-white">+ Quick capture</button>`,
+    Projects: `<div class="mb-7"><div class="text-[11px] uppercase tracking-[1.3px] text-[#87928a] font-bold mb-2">Work with a shared thread</div><h1 class="font-heading text-[32px] font-bold m-0">Projects<span class="text-[#7da18c]">.</span></h1><p class="text-[13px] text-[#87918a] mt-2">Your notes make connections. You decide what becomes a project.</p></div><div class="grid sm:grid-cols-2 gap-4"><div class="rounded-[15px] bg-white border border-[#e7ebe6] p-5"><h2 class="font-heading text-[16px] font-bold m-0">Okta rollout</h2><p class="text-[11px] text-[#8b958d] mt-1">Customer platform · 12 notes</p><div class="mt-4 pt-3 border-t border-[#edf0ec] text-[10px] text-[#77847a]">1 decision · 3 open tasks</div></div><div class="rounded-[15px] bg-white border border-[#e7ebe6] p-5"><h2 class="font-heading text-[16px] font-bold m-0">Onboarding refresh</h2><p class="text-[11px] text-[#8b958d] mt-1">Product experience · 8 notes</p><div class="mt-4 pt-3 border-t border-[#edf0ec] text-[10px] text-[#77847a]">2 decisions · 2 open tasks</div></div></div>`,
+    People: `<div class="mb-7"><div class="text-[11px] uppercase tracking-[1.3px] text-[#87928a] font-bold mb-2">The people behind the work</div><h1 class="font-heading text-[32px] font-bold m-0">People<span class="text-[#7da18c]">.</span></h1><p class="text-[13px] text-[#87918a] mt-2">A useful index built from your notes.</p></div><div class="rounded-[15px] bg-white border border-[#e7ebe6] divide-y divide-[#edf0ec]"><div class="p-4"><strong class="text-[12px]">Maya Chen</strong><span class="text-[10px] text-[#929c94] ml-2">Security · 9 mentions</span></div><div class="p-4"><strong class="text-[12px]">Jordan Rivera</strong><span class="text-[10px] text-[#929c94] ml-2">Customer success · 6 mentions</span></div><div class="p-4"><strong class="text-[12px]">Sam Kim</strong><span class="text-[10px] text-[#929c94] ml-2">Product · 4 mentions</span></div></div>`,
+    Procedures: `<div class="mb-7"><div class="text-[11px] uppercase tracking-[1.3px] text-[#87928a] font-bold mb-2">How you do the work</div><h1 class="font-heading text-[32px] font-bold m-0">Procedures<span class="text-[#7da18c]">.</span></h1><p class="text-[13px] text-[#87918a] mt-2">Repeated patterns become suggestions. Nothing is created without your say.</p></div><div class="rounded-[15px] bg-white border border-[#e7ebe6] p-5"><span class="text-[9px] text-[#448063] bg-[#eaf3ed] rounded-full px-2 py-1">Verified · Feb 12</span><h2 class="font-heading text-[17px] font-bold mt-3 mb-1">Weekly customer handoff</h2><ol class="mt-5 space-y-3 text-[12px] text-[#58645b] list-decimal pl-5"><li>Review open customer threads and identify an owner.</li><li>Share the latest account context before the handoff.</li><li>Confirm next action and due date with the new owner.</li></ol><button id="verifyProcedure" class="mt-4 text-[11px] text-[#287457] font-semibold">Verify now</button></div>`,
+         Search: `<div class="mb-7"><div class="text-[11px] uppercase tracking-[1.3px] text-[#87928a] font-bold mb-2">Answers with receipts</div><h1 class="font-heading text-[32px] font-bold m-0">Search your vault<span class="text-[#7da18c]">.</span></h1><p class="text-[13px] text-[#87918a] mt-2">Search decisions, captured notes, and tasks stored on this device.</p></div><div class="flex gap-2"><input id="vaultSearch" type="search" autocomplete="off" class="flex-1 rounded-xl border border-[#dfe6df] bg-white px-4 py-3 text-[13px] outline-none" placeholder="Search decisions, notes, and tasks"><button id="runSearch" class="bg-[#176b55] text-white rounded-xl px-5 text-[12px] font-semibold">Search</button></div><div id="searchResults" class="mt-5" aria-live="polite"></div>`,
+         Story: `<div class="mb-7 flex flex-wrap items-end justify-between gap-4"><div><div class="text-[11px] uppercase tracking-[1.3px] text-[#87928a] font-bold mb-2">A living thread from your vault</div><h1 class="font-heading text-[32px] tracking-[-1.2px] font-bold m-0">Your story<span class="text-[#7da18c]">.</span></h1><p class="text-[13px] text-[#87918a] mt-2">Built automatically from your notes, decisions, and next steps. Your words stay in this browser.</p></div><button id="editStory" class="rounded-lg bg-[#176b55] px-4 py-2.5 text-[11px] font-semibold text-white">Shape the story</button></div><div id="storyViewContent"></div>`,
+           Settings: `<div class="mb-6"><div class="text-[11px] uppercase tracking-[1.3px] text-[#87928a] font-bold mb-2">Make Note feel like yours</div><h1 class="font-heading text-[32px] font-bold m-0">Settings<span class="text-[#7da18c]">.</span></h1><p class="text-[13px] text-[#87918a] mt-2">Personalize your workspace. Your choices stay in this browser.</p></div><div class="max-w-[820px] grid gap-4 lg:grid-cols-2"><section class="rounded-2xl bg-white border border-[#e7ebe6] p-5"><h2 class="m-0 font-heading text-[15px] font-bold">Your profile</h2><label for="profileNameInput" class="mt-4 block text-[10px] font-semibold text-[#69766d]">What should we call you?</label><div class="mt-1.5 flex gap-2"><input id="profileNameInput" maxlength="50" value="${escapeHTML(state.profileName)}" class="min-w-0 flex-1 rounded-lg border border-[#dfe6df] px-3 py-2.5 text-[12px]"><button id="saveProfileName" class="rounded-lg bg-[#176b55] px-3 py-2 text-[11px] font-semibold text-white">Save</button></div><button id="showTutorial" class="mt-4 text-[11px] font-semibold text-[#287457]">Show the first-launch guide →</button></section><section class="rounded-2xl bg-white border border-[#e7ebe6] p-5 lg:col-span-2"><h2 class="m-0 font-heading text-[15px] font-bold">Choose a visual theme</h2><p class="mt-1 text-[10px] text-[#8c978e]">Choose from a smaller set of distinct palettes and styles. Your notes stay unchanged.</p><div class="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(240px,1.25fr)] sm:items-center"><div class="flex items-center gap-3 rounded-xl border border-[#edf0ec] bg-[#f8faf7] p-3"><span id="themeSelectionSwatch" class="theme-swatch theme-swatch-${state.mood}" style="--swatch-primary:${THEME_CATALOG.find(([id])=>id===state.mood)?.[4][0] || '#176b55'};--swatch-secondary:${THEME_CATALOG.find(([id])=>id===state.mood)?.[4][1] || '#d8eadf'};--swatch-base:${THEME_CATALOG.find(([id])=>id===state.mood)?.[4][2] || '#f4f8f3'}" aria-hidden="true"><i></i><i></i><i></i></span><div class="min-w-0"><div class="text-[9px] uppercase tracking-[.9px] text-[#89948c]">Current theme</div><strong id="themeSelectionLabel" class="block truncate text-[12px]">${THEME_CATALOG.find(([id])=>id===state.mood)?.[2] || 'Garden'}</strong></div></div><label class="block"><span class="mb-1.5 block text-[10px] font-semibold text-[#69766d]">Choose a theme</span><select id="themeSelect" class="theme-select w-full rounded-xl border border-[#dfe6df] bg-white px-3 py-3 text-[12px] font-medium outline-none focus:border-[var(--color-primary)]">${THEME_CATALOG.map(([id,icon,title,description])=>`<option value="${id}" ${state.mood===id?'selected':''}>${icon ? `${icon} ` : ''}${title} — ${description}</option>`).join('')}</select></label></div></section><section class="rounded-2xl bg-white border border-[#e7ebe6] p-5 lg:col-span-2"><h2 class="m-0 font-heading text-[15px] font-bold">Workspace features</h2><p class="mt-1 mb-3 text-[10px] text-[#8c978e]">Turn sections on or off without deleting any saved notes or files.</p><div class="grid gap-2 sm:grid-cols-2">${[['decisions','Decision ledger'],['tasks','Tasks & daily threads'],['story','Automatic Story tab'],['attachments','Photo & document attachments'],['reminders','Reminders & notifications']].map(([key,label])=>`<label class="flex items-center justify-between rounded-xl border border-[#edf0ec] px-3 py-2.5 text-[11px]"><span>${label}</span><input type="checkbox" class="feature-toggle accent-[#176b55]" data-feature="${key}" ${state.features[key] ? 'checked' : ''}></label>`).join('')}</div></section><section class="rounded-2xl bg-white border border-[#e7ebe6] p-5 lg:col-span-2"><h2 class="m-0 font-heading text-[15px] font-bold">Privacy & reminders</h2><p class="mt-1 text-[10px] text-[#8c978e]">Your vault is stored locally. Browser alerts are optional; in-app reminders remain available.</p><button id="notificationSettings" class="mt-2 rounded-lg border border-[#dfe6df] px-3 py-2 text-[11px] text-[#287457] font-semibold">${state.notificationsEnabled ? 'Turn off browser notifications' : 'Enable browser notifications'}</button></section><section class="rounded-2xl bg-white border border-[#e7ebe6] p-5 lg:col-span-2"><div class="flex flex-wrap items-center justify-between gap-4"><div><h2 class="m-0 font-heading text-[15px] font-bold">Download app package</h2><p class="mt-1 mb-0 text-[10px] text-[#8c978e]">Save the complete website source as a ZIP. Your personal vault data is not included.</p></div><button id="downloadAppPackage" type="button" class="rounded-lg bg-[#176b55] px-4 py-2.5 text-[11px] font-semibold text-white hover:bg-[#105c48]">↓ Download package (.zip)</button></div></section></div>`
+  };
+
+  function renderLedger() {
+    const box = $('#ledgerRows');
+    if (!box) return;
+    const count = $('#decisionCount');
+    if (count) count.textContent = `${state.decisions.length} decisions · newest first`;
+    box.innerHTML = state.decisions.map((d, i) => `<article class="ledger-item p-5 border-b border-[#f0f2ef] hover:bg-[#fbfcfa] cursor-pointer" data-index="${i}"><div class="flex gap-3"><span class="font-mono text-[10px] text-[#678575] mt-1 shrink-0">${escapeHTML(d[0])}</span><div class="flex-1"><div class="flex flex-wrap items-center gap-2"><h3 class="text-[13px] font-semibold m-0">${escapeHTML(d[1])}</h3><span class="text-[9px] px-1.5 py-[3px] rounded-full bg-[#eaf4ed] text-[#49805e]">${escapeHTML(d[2])}</span></div><p class="text-[11px] text-[#818b83] mt-1.5 mb-0">${escapeHTML(d[5])}</p><div class="text-[9px] text-[#a0a8a1] mt-2">${escapeHTML(d[3])} · Alex Lee · From ${escapeHTML(d[4])}</div></div><span class="text-[#a4ada6]">›</span></div></article>`).join('') || '<p class="p-5 text-[12px] text-[#87918a]">No decisions yet. Log the first one to start your ledger.</p>';
+    $$('.ledger-item', box).forEach(row => row.onclick = () => decisionDetail(Number(row.dataset.index)));
+    $('#newDecision')?.addEventListener('click', newDecision);
+  }
+
+  function decisionDetail(i) {
+         const d = state.decisions[i];
+     if (!d) return;
+     const meta = d[6] && typeof d[6] === 'object' ? d[6] : (d[6] = { confidence: 'Confirmed', alternatives: '', reviewDue: '' });
+           const linkedTasks = state.tasks.filter(task => task.decisionId === d[0]);
+      const linkedNote = meta.sourceNoteId ? state.inbox.find(note => note.id === meta.sourceNoteId) : null;
+     const tasksMarkup = linkedTasks.length ? linkedTasks.map(task => `<div class="flex items-center justify-between gap-2 border-t border-[#edf0ec] py-2 text-[11px]"><span>${escapeHTML(task.text)}${task.owner ? ` <span class="text-[#87918a]">· ${escapeHTML(task.owner)}</span>` : ''}</span><span class="text-[9px] ${task.done ? 'text-[#49805e]' : 'text-[#a97835]'}">${task.done ? 'Done' : 'Open'}</span></div>`).join('') : '<p class="text-[10px] text-[#87918a]">No linked follow-up yet.</p>';
+     openModal(d[1], `<div class="flex items-center justify-between mb-4"><span class="font-mono text-[11px] text-[#6e8c79]">${escapeHTML(d[0])}</span><span class="text-[10px] px-2 py-1 rounded-full bg-[#eaf4ed] text-[#49805e]">${escapeHTML(d[2])}</span></div><div class="grid grid-cols-2 gap-3 mb-4"><div class="bg-[#f7f9f6] rounded-lg p-3"><div class="text-[9px] uppercase tracking-wider text-[#99a39b]">Recorded</div><div class="text-[11px] mt-1">${escapeHTML(d[3])}</div></div><div class="bg-[#f7f9f6] rounded-lg p-3"><div class="text-[9px] uppercase tracking-wider text-[#99a39b]">Confidence</div><div class="text-[11px] mt-1">${escapeHTML(meta.confidence || 'Confirmed')}</div></div></div><p class="text-[12px] leading-relaxed text-[#536057]">${escapeHTML(d[5])}</p>${meta.alternatives ? `<div class="mt-3 rounded-lg bg-[#f7f9f6] p-3"><div class="text-[9px] uppercase tracking-wider text-[#99a39b]">Alternatives considered</div><p class="text-[11px] mt-1 mb-0">${escapeHTML(meta.alternatives)}</p></div>` : ''}${linkedNote ? `<button type="button" id="openDecisionSource" class="mt-3 text-[10px] text-[#287457] font-semibold">Open source meeting note →</button>` : ''}<div class="mt-2 flex flex-wrap gap-3"><button type="button" id="searchDecisionContext" class="text-[10px] font-semibold text-[#287457]">Find related context</button><button type="button" id="exportDecisionThread" class="text-[10px] font-semibold text-[#287457]">Export this thread</button></div><div class="mt-4 rounded-xl border border-[#e7ece7] p-3"><div class="flex items-center justify-between gap-2"><h3 class="m-0 text-[11px] font-semibold">Follow-through</h3><span class="text-[9px] text-[#87918a]">${linkedTasks.filter(task => !task.done).length} open</span></div>${tasksMarkup}<button type="button" id="linkDecisionTask" class="mt-2 text-[10px] font-semibold text-[#287457]">+ Link a next step</button></div><div class="mt-4 grid gap-3 sm:grid-cols-2"><label class="text-[10px] font-semibold">Check-in<select id="decisionHealth" class="mt-1 block w-full rounded-lg border border-[#dfe6df] bg-white px-2 py-2 text-[11px]"><option ${meta.health !== 'Needs attention' ? 'selected' : ''}>On track</option><option ${meta.health === 'Needs attention' ? 'selected' : ''}>Needs attention</option></select></label><label class="text-[10px] font-semibold">Review date<input id="decisionReviewDue" type="date" value="${escapeHTML(meta.reviewDue || '')}" class="mt-1 block w-full rounded-lg border border-[#dfe6df] bg-white px-2 py-2 text-[11px]"></label></div>${attachmentMarkup('decision', d[0])}${filePicker('decisionDetailFiles', 'Attach evidence')}<div class="flex flex-wrap gap-2 mt-4"><button id="saveDecisionCheckin" class="rounded-lg border border-[#dfe6df] px-3 py-2 text-[10px] font-semibold text-[#287457]">Save check-in</button>${d[2] === 'Proposed' ? '<button id="approveDecision" class="rounded-lg bg-[#176b55] text-white px-3 py-2 text-[10px] font-semibold">Accept decision</button>' : ''}</div>`);
+           $('#openDecisionSource')?.addEventListener('click', () => { closeModal(); noteDetail(state.inbox.indexOf(linkedNote)); });
+      $('#searchDecisionContext')?.addEventListener('click', () => searchDecisionContext(d));
+      $('#exportDecisionThread')?.addEventListener('click', () => exportDecisionThread(d, linkedNote, linkedTasks));
+      $('#linkDecisionTask')?.addEventListener('click', () => openFollowup(i));
+     $('#saveDecisionCheckin')?.addEventListener('click', () => { meta.health = $('#decisionHealth').value; meta.reviewDue = $('#decisionReviewDue').value; save(); closeModal(); renderLedger(); renderRadar(); notify('Decision check-in saved.'); });
+     $('#decisionDetailFiles').onchange = async event => { try { await storeFiles(event.target.files, 'decision', d[0]); closeModal(); decisionDetail(i); } catch (error) { notify(error.message || 'Could not attach files.'); } };
+    $('#approveDecision')?.addEventListener('click', () => {
+      d[2] = 'Accepted';
+      save();
+      closeModal();
+      renderLedger();
+      renderRadar();
+      notify('Decision accepted and added to your ledger.');
+    });
+  }
+
+  function newDecision() {
+    const nextId = nextDecisionId();
+    openModal('Log a decision', `<label class="block text-[10px] font-semibold text-[#69766d] mb-1.5">Decision title</label><input id="decisionTitle" class="w-full rounded-lg border border-[#dfe6df] px-3 py-2.5 text-[12px]" placeholder="What did you decide?"><label class="block text-[10px] font-semibold text-[#69766d] mt-4 mb-1.5">Context and rationale</label><textarea id="decisionBody" rows="3" class="w-full rounded-lg border border-[#dfe6df] px-3 py-2.5 text-[12px]" placeholder="Why this, and what did you consider?"></textarea><label class="block text-[10px] font-semibold text-[#69766d] mt-3 mb-1.5">Alternatives considered (optional)</label><textarea id="decisionAlternatives" rows="2" class="w-full rounded-lg border border-[#dfe6df] px-3 py-2.5 text-[12px]" placeholder="What else was on the table?"></textarea><div class="mt-3 grid gap-3 sm:grid-cols-2"><label class="text-[10px] font-semibold">Confidence<select id="decisionConfidence" class="mt-1 block w-full rounded-lg border border-[#dfe6df] bg-white px-3 py-2 text-[11px]"><option>Tentative</option><option selected>Confirmed</option></select></label><label class="text-[10px] font-semibold">Review date<input id="decisionReviewDate" type="date" class="mt-1 block w-full rounded-lg border border-[#dfe6df] bg-white px-3 py-2 text-[11px]"></label></div>${filePicker('decisionFiles')}<div class="flex justify-between items-center mt-4"><span class="text-[10px] text-[#9aa39c]">Next ID: ${nextId}</span><button id="saveDecision" class="bg-[#176b55] text-white rounded-lg px-4 py-2.5 text-[11px] font-semibold">Save as proposed</button></div>`);
+         $('#saveDecision').onclick = async () => {
+      const title = $('#decisionTitle').value.trim();
+      if (!title) {
+        $('#decisionTitle').focus();
+        return;
+      }
+             state.decisions.unshift([nextId, title, 'Proposed', new Date().toLocaleDateString(), 'Quick capture', $('#decisionBody').value.trim() || 'New decision, awaiting review.', { confidence: $('#decisionConfidence').value, alternatives: $('#decisionAlternatives').value.trim(), reviewDue: $('#decisionReviewDate').value, health: 'On track' }]);
+       await storeFiles($('#decisionFiles').files, 'decision', nextId);
+       save();
+      closeModal();
+      renderLedger();
+      renderRadar();
+      notify('Decision saved as proposed.');
+    };
+  }
+
+    function noteDetail(index) {
+     const note = state.inbox[index];
+     if (!note) return;
+     const relatedTasks = state.tasks.filter(task => task.sourceNoteId === note.id || task.context === note.id);
+     const relatedDecisions = state.decisions.filter(decision => decision[6]?.sourceNoteId === note.id);
+     openModal(note.type || 'Note', `<div class="flex items-center justify-between gap-3"><div class="text-[9px] text-[#929c94]">${escapeHTML(note.date || 'Captured locally')} · Stored on this device</div><button type="button" id="toggleNotePin" class="rounded-lg border border-[#e4eae4] px-2.5 py-1.5 text-[10px] font-semibold text-[#287457]">${note.pinned ? '★ Pinned · unpin' : '☆ Pin note'}</button></div><p class="mt-3 whitespace-pre-wrap text-[12px] leading-relaxed">${escapeHTML(note.text)}</p>${relatedDecisions.length ? `<div class="mt-4"><h3 class="text-[11px] font-semibold">Decisions from this note</h3>${relatedDecisions.map(item => `<div class="py-2 text-[11px]">${escapeHTML(item[0])} · ${escapeHTML(item[1])} · ${escapeHTML(item[2])}</div>`).join('')}</div>` : ''}${relatedTasks.length ? `<div class="mt-4"><h3 class="text-[11px] font-semibold">Related follow-ups</h3>${relatedTasks.map(task => `<div class="py-2 text-[11px]">${escapeHTML(task.text)} · ${task.done ? 'Done' : 'Open'}</div>`).join('')}</div>` : ''}${attachmentMarkup('note', note.id)}${filePicker('noteDetailFiles', 'Attach evidence')}`);
+         $('#toggleNotePin').onclick = () => { note.pinned = !note.pinned; save(); closeModal(); renderInbox(); notify(note.pinned ? 'Note pinned to the top of your inbox.' : 'Note unpinned.'); };
+     $('#noteDetailFiles').onchange = async event => { try { await storeFiles(event.target.files, 'note', note.id); closeModal(); noteDetail(index); } catch (error) { notify(error.message || 'Could not attach files.'); } };
+   }
+
+   function renderInbox() {
+    const box = $('#inboxRows');
+    if (!box) return;
+                                       const orderedNotes = state.inbox.map((item, originalIndex) => ({ item, originalIndex })).sort((a, b) => Number(Boolean(b.item.pinned)) - Number(Boolean(a.item.pinned)));
+     box.innerHTML = orderedNotes.length ? orderedNotes.map(({ item, originalIndex: i }) => `<article class="inbox-item p-4 rounded-xl border border-[#edf0ec] mb-3" data-note-index="${i}"><div class="flex items-start justify-between gap-3"><div class="min-w-0 flex-1"><button type="button" class="open-inbox-note text-left text-[13px] font-medium" data-index="${i}">${item.pinned ? '★ ' : ''}${escapeHTML(item.text)}</button><p class="text-[10px] text-[#98a199] mt-2">${escapeHTML(item.type)} · ${escapeHTML(item.date)}${item.pinned ? ' · Pinned' : ''}</p>${attachmentMarkup('note', item.id)}${filePicker(`inboxFiles${i}`, 'Attach to note')}</div><div class="flex shrink-0 items-center gap-2"><button type="button" class="pin-inbox-note text-[10px] text-[#287457]" data-index="${i}" aria-label="${item.pinned ? 'Unpin note' : 'Pin note'}">${item.pinned ? 'Unpin' : 'Pin'}</button><button class="dismiss-item" data-index="${i}">Dismiss</button></div></div></article>`).join('') : '<p class="text-[12px] text-[#87918a] m-0">Your inbox is clear. Use Quick capture to save a thought.</p>';
+         state.inbox.forEach((item, index) => {
+       const input = $(`#inboxFiles${index}`, box);
+       input?.addEventListener('change', async () => { try { await storeFiles(input.files, 'note', item.id); renderInbox(); } catch (error) { notify(error.message || 'Could not add those files.'); } });
+     });
+                  $$('.open-inbox-note', box).forEach(button => button.onclick = () => noteDetail(Number(button.dataset.index)));
+     $$('.pin-inbox-note', box).forEach(button => button.onclick = () => {
+       const note = state.inbox[Number(button.dataset.index)];
+       if (!note) return;
+       note.pinned = !note.pinned;
+       save(); renderInbox();
+       notify(note.pinned ? 'Note pinned to the top of your inbox.' : 'Note unpinned.');
+     });
+       $$('.dismiss-item', box).forEach(b => b.onclick = () => {
+        const index = Number(b.dataset.index);
+        const [note] = state.inbox.splice(index, 1);
+        if (!note) return;
+       save();
+       renderInbox();
+       notify('Inbox item dismissed.', { action: 'Undo', onAction: () => { state.inbox.splice(Math.min(index, state.inbox.length), 0, note); save(); renderInbox(); } });
+     });
+    $('#inboxCapture')?.addEventListener('click', capture);
+  }
+
+  function exportDecisionThread(decision, sourceNote, linkedTasks) {
+    const meta = decision[6] || {};
+    const lines = [
+      `Decision thread · ${decision[0]}`,
+      `Title: ${decision[1]}`,
+      `Status: ${decision[2]} · Recorded: ${decision[3]}`,
+      `Source: ${decision[4] || 'Not recorded'}`,
+      '', 'Rationale:', decision[5] || 'No rationale recorded.',
+      '', 'Alternatives considered:', meta.alternatives || 'None recorded.',
+      '', 'Source note:', sourceNote?.text || 'No linked source note.',
+      '', 'Follow-ups:', ...(linkedTasks.length ? linkedTasks.map(task => `- [${task.done ? 'x' : ' '}] ${task.text}${task.owner ? ` (Owner: ${task.owner})` : ''}${task.waitingOn ? ` (Waiting on: ${task.waitingOn})` : ''}${task.due ? ` (Due: ${task.due})` : ''}`) : ['- No linked follow-ups.'])
+    ];
+    const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url; link.download = `${decision[0].toLowerCase()}-thread.txt`;
+    document.body.append(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    notify('Decision thread exported as a text file.');
+  }
+
+  function searchDecisionContext(decision) {
+    const terms = new Set(String(`${decision[1]} ${decision[5]}`).toLowerCase().match(/[a-z0-9]{3,}/g) || []);
+    const score = text => {
+      const words = String(text || '').toLowerCase().match(/[a-z0-9]{3,}/g) || [];
+      return words.filter(word => terms.has(word)).length;
+    };
+    const notes = state.inbox.map(note => ({ type: 'Note', title: note.text, score: score(note.text), note }));
+    const tasks = state.tasks.map(task => ({ type: 'Follow-up', title: task.text, score: score(`${task.text} ${task.context || ''} ${task.owner || ''}`), task }));
+    const matches = [...notes, ...tasks].filter(item => item.score > 0).sort((a, b) => b.score - a.score).slice(0, 8);
+    openModal('Related context', matches.length ? `<p class="mt-0 text-[11px] text-[#87918a]">Local matches for “${escapeHTML(decision[1])}”, ranked by shared words.</p><div class="max-h-[55vh] space-y-2 overflow-y-auto">${matches.map((item, index) => `<button type="button" class="context-match w-full rounded-xl border border-[#e7ece7] p-3 text-left" data-match="${index}"><span class="text-[9px] font-bold uppercase tracking-wider text-[#678575]">${item.type}${item.task?.waitingOn ? ` · Waiting on ${escapeHTML(item.task.waitingOn)}` : ''}</span><span class="mt-1 block text-[11px] font-semibold">${escapeHTML(item.title.slice(0, 220))}</span></button>`).join('')}</div>` : '<p class="m-0 text-[11px] text-[#87918a]">No related notes or follow-ups found. Add more context to this decision to improve matches.</p>');
+    $$('.context-match', panel).forEach(button => button.onclick = () => {
+      const item = matches[Number(button.dataset.match)];
+      if (!item) return;
+      closeModal();
+      if (item.note) noteDetail(state.inbox.indexOf(item.note));
+      else { taskFilter = 'all'; $('.sidebar-link[data-view="Today"]')?.click(); notify(`Follow-up: ${item.task.text}${item.task.waitingOn ? ` · Waiting on ${item.task.waitingOn}` : ''}`); }
+    });
+  }
+
+  function getSearchIndex() {
+    if (!searchIndex) searchIndex = window.TaskMeetSearch ? window.TaskMeetSearch.build(state) : null;
+    return searchIndex;
+  }
+
+  function openSearchHit(type, index) {
+    if (type === 'decision') decisionDetail(index);
+    else if (type === 'note') noteDetail(index);
+    else if (type === 'reminder') showNotifications();
+    else {
+      taskFilter = 'all';
+      $('.sidebar-link[data-view="Today"]')?.click();
+      renderTasks();
+      notify(`Follow-up: ${state.tasks[index]?.text || ''}`);
+    }
+  }
+
+  function bindSearch() {
+    const input = $('#vaultSearch');
+    const results = $('#searchResults');
+    if (!input || !results) return;
+    const run = () => {
+      const query = input.value.trim();
+      if (!query) {
+        results.innerHTML = '<p class="text-[11px] leading-relaxed text-[#87918a]">Type a word or phrase to search your local vault. Quotes match an exact phrase, <code class="font-mono text-[10px]">type:decision</code> narrows by kind, and <code class="font-mono text-[10px]">rev*</code> matches a prefix. Nothing leaves this device.</p>';
+        return;
+      }
+      const index = getSearchIndex();
+      const hits = index ? index.search(query, { limit: 40 }) : [];
+      const label = { decision: 'decision', note: 'note', task: 'task', reminder: 'reminder' };
+      results.innerHTML = hits.length
+        ? `<p class="mb-2 text-[10px] text-[#87918a]">${hits.length} result${hits.length === 1 ? '' : 's'} · best match first · ranked on this device</p>` + hits.map(hit => `<button type="button" class="search-hit mb-2 block w-full rounded-xl border border-[#e7ebe6] bg-white p-4 text-left hover:bg-[#fbfcfa]" data-type="${hit.type}" data-index="${hit.index}"><span class="text-[9px] font-bold uppercase tracking-wider text-[#678575]">${label[hit.type] || hit.type}</span><h3 class="mt-1 mb-1 text-[13px] font-semibold">${escapeHTML(hit.title)}</h3><p class="m-0 text-[11px] leading-relaxed text-[#7c877f]">${hit.snippet}</p></button>`).join('')
+        : '<p class="text-[11px] text-[#87918a]">No matching notes, decisions, tasks, or reminders. Try fewer words.</p>';
+      $$('.search-hit', results).forEach(button => button.onclick = () => openSearchHit(button.dataset.type, Number(button.dataset.index)));
+    };
+    input.oninput = run;
+    $('#runSearch').onclick = run;
+    input.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); run(); } };
+    run();
+  }
+
+  function renderStoryView() {
+    const target = $('#storyViewContent');
+    if (!target) return;
+    revokeStoryObjectUrls();
+    const story = (window.NoteLens || window.DayDocLens)?.makeStory(state) || { text: 'Add a note, decision, or task to begin your story.', sources: [] };
+    const items = state.storyMedia;
+    target.innerHTML = `<section class="rounded-2xl border border-[#e2ebe3] bg-[#edf4ef] p-6 sm:p-8"><div class="text-[10px] uppercase tracking-[1px] font-bold text-[#6f8b77]">The story so far · generated from your vault</div><div class="mt-4 max-w-3xl whitespace-pre-line font-heading text-[18px] leading-[1.8] text-[#35453a]"></div><div class="mt-5 border-t border-[#dbe7dd] pt-3 text-[10px] text-[#77887b]">${story.sources.length ? `Drawn from ${escapeHTML(story.sources.join(' · '))}` : 'Your story updates as you add notes, decisions, and tasks.'}</div></section><section class="mt-6 rounded-2xl border border-[#e7ebe6] bg-white p-5"><div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="m-0 font-heading text-[16px] font-bold">Photos & documents</h2><p class="mb-0 mt-1 text-[11px] text-[#87918a]">Attach files to any note, decision, or task. Images are optimized before local storage.</p></div><button type="button" id="storyTabAddFiles" class="rounded-lg border border-[#dfe6df] px-3 py-2 text-[10px] font-semibold text-[#287457]">＋ Add to story</button><input id="storyTabFiles" type="file" multiple accept="image/*,.pdf,.txt,.md,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv" class="sr-only"></div><div id="storyAttachmentGrid" class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3"></div><div class="mt-3 text-[9px] text-[#9aa39c]">${items.length} files · ${formatBytes(items.reduce((sum, item) => sum + item.size, 0))} stored in this browser</div></section>`;
+    $('.whitespace-pre-line', target).textContent = state.story?.trim() || story.text;
+    const grid = $('#storyAttachmentGrid', target);
+    grid.innerHTML = items.length ? items.map(item => `<article class="rounded-xl border border-[#e7ece7] p-3"><div class="flex items-start gap-3">${item.type === 'image' ? `<div class="story-thumb h-16 w-20 shrink-0 overflow-hidden rounded-lg bg-[#f1f5f1]" data-id="${escapeHTML(item.id)}"></div>` : `<div class="flex h-16 w-20 shrink-0 items-center justify-center rounded-lg bg-[#f1f5f1] text-[10px] font-bold text-[#718477]">${escapeHTML(item.name.split('.').pop().toUpperCase().slice(0, 5))}</div>`}<div class="min-w-0 flex-1"><div class="truncate text-[11px] font-semibold" title="${escapeHTML(item.name)}">${escapeHTML(item.name)}</div><div class="mt-1 text-[9px] text-[#929c94]">${escapeHTML(item.ownerType || 'story')} · ${formatBytes(item.size)}${item.compressed ? ' · optimized' : ''}</div><button class="download-attachment mt-2 text-[10px] font-semibold text-[#287457]" data-id="${escapeHTML(item.id)}">Open / download</button></div></div></article>`).join('') : '<p class="m-0 text-[11px] text-[#929b94]">No attachments yet. Add them from a quick capture, task, decision, or here.</p>';
+    $('#editStory', target).onclick = openStory;
+    $('#storyTabAddFiles', target).onclick = () => $('#storyTabFiles', target).click();
+    $('#storyTabFiles', target).onchange = async event => { try { await storeFiles(event.target.files, 'story', 'story'); renderStoryView(); } catch (error) { notify(error.message || 'Could not add those files.'); } };
+    items.filter(item => item.type === 'image').forEach(async item => {
+      const thumb = $$('.story-thumb', target).find(element => element.dataset.id === String(item.id));
+      if (!thumb) return;
+      try {
+        const record = await getStoryMedia(item.id);
+        if (record && thumb.isConnected) {
+          const image = document.createElement('img');
+          image.src = URL.createObjectURL(record.blob);
+          storyObjectUrls.add(image.src);
+          image.alt = item.caption || item.name;
+          image.loading = 'lazy';
+          image.decoding = 'async';
+          image.className = 'h-full w-full object-cover';
+          thumb.append(image);
+        }
+      } catch (_) { /* Keep the file tile if preview is unavailable. */ }
+    });
+  }
+
+  function exportCalendar() {
+    if (!window.TaskMeetICS) {
+      notify('Calendar export is unavailable in this browser.');
+      return;
+    }
+    const { text, eventCount, filename } = window.TaskMeetICS.build(state);
+    if (!eventCount) {
+      notify('Nothing to export yet. Add a reminder or set a decision review date.');
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([text], { type: 'text/calendar;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    notify(`${eventCount} calendar ${eventCount === 1 ? 'entry' : 'entries'} exported as .ics.`);
+  }
+
+  function bindVaultBackup() {
+    const section = document.createElement('section');
+    section.className = 'rounded-2xl bg-white border border-[#e7ebe6] p-5 lg:col-span-2';
+    section.innerHTML = '<h2 class="m-0 font-heading text-[15px] font-bold">Vault backup</h2><p class="mt-1 text-[10px] text-[#8c978e]">Export or restore your notes, decisions, tasks, and preferences. Attachments are stored separately in this browser and are not included.</p><div class="mt-3 flex flex-wrap gap-2"><button id="exportVault" type="button" class="rounded-lg bg-[#176b55] px-3 py-2 text-[11px] font-semibold text-white">Download backup</button><button id="importVault" type="button" class="rounded-lg border border-[#dfe6df] px-3 py-2 text-[11px] font-semibold text-[#287457]">Restore backup</button><input id="vaultBackupFile" type="file" accept="application/json,.json" class="sr-only" aria-label="Choose a TaskMeet backup"></div><div class="mt-4 border-t border-[#edf0ec] pt-4"><h3 class="m-0 text-[12px] font-semibold">Calendar</h3><p class="mt-1 mb-2 text-[10px] text-[#8c978e]">Open reminders and decision review dates as an .ics file. Import it into Google Calendar, Apple Calendar, or Outlook — the file is built on this device.</p><div class="flex flex-wrap gap-2"><button id="exportCalendar" type="button" class="rounded-lg border border-[#dfe6df] px-3 py-2 text-[11px] font-semibold text-[#287457]">Export calendar (.ics)</button><button id="installApp" type="button" hidden class="rounded-lg border border-[#dfe6df] px-3 py-2 text-[11px] font-semibold text-[#287457]">Install as an app</button></div><p id="offlineStatus" class="mt-2 mb-0 text-[10px] text-[#8c978e]"></p></div>';
+    const settingsGrid = $('#alternateView .max-w-\\[820px\\]');
+    if (!settingsGrid || $('#exportVault')) return;
+    settingsGrid.append(section);
+    $('#exportVault').onclick = () => {
+      const backup = { format: 'taskmeet-vault', version: 1, exportedAt: new Date().toISOString(), data: state };
+      const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `taskmeet-vault-${new Date().toISOString().slice(0, 10)}.json`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      notify('Vault backup downloaded. Keep it somewhere safe.');
+    };
+    $('#importVault').onclick = () => $('#vaultBackupFile').click();
+    $('#exportCalendar').onclick = exportCalendar;
+    const installButton = $('#installApp');
+    const offlineStatus = $('#offlineStatus');
+    const paintOffline = () => {
+      if (!offlineStatus) return;
+      if (window.TaskMeetPWA?.isStandalone()) offlineStatus.textContent = 'Installed — TaskMeet opens from this device, online or not.';
+      else if (navigator.serviceWorker?.controller) offlineStatus.textContent = 'Cached on this device — the app opens with no connection.';
+      else offlineStatus.textContent = 'This browser has not cached the app yet. Reload once while online to enable offline use.';
+    };
+    if (installButton) {
+      installButton.onclick = async () => {
+        const opened = await window.TaskMeetPWA?.install();
+        if (!opened) notify('Use your browser menu to install this page as an app.');
+        paintOffline();
+      };
+      const reveal = () => { installButton.hidden = false; };
+      if (window.TaskMeetPWA?.canInstall()) reveal();
+      document.addEventListener('taskmeet-installable', reveal);
+    }
+    paintOffline();
+    $('#vaultBackupFile').onchange = async event => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      try {
+        if (file.size > 10_000_000) throw new Error('That backup is larger than 10 MB.');
+        const backup = JSON.parse(await file.text());
+        const data = backup?.data;
+        if (backup?.format !== 'taskmeet-vault' || backup.version !== 1 || !data || typeof data !== 'object' || Array.isArray(data) || !Array.isArray(data.decisions) || !Array.isArray(data.tasks) || !Array.isArray(data.inbox) || !Array.isArray(data.reminders)) {
+          throw new Error('This file does not look like a valid TaskMeet backup.');
+        }
+        if (!window.confirm('Restore this backup? It replaces the notes and preferences currently saved in this browser.')) return;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        location.reload();
+      } catch (error) {
+        notify(error.message || 'Could not restore this backup.');
+      } finally {
+        event.target.value = '';
+      }
+    };
+  }
+
+  async function downloadAppPackage() {
+    const button = $('#downloadAppPackage');
+    const originalLabel = button?.textContent;
+    if (button) { button.disabled = true; button.textContent = 'Preparing package…'; }
+    try {
+      if (!window.JSZip) {
+        await new Promise((resolve, reject) => {
+          const script = document.createElement('script');
+          script.src = new URL('js/vendor/jszip.min.js', document.baseURI).href;
+          script.onload = resolve;
+          script.onerror = () => reject(new Error('ZIP support could not be loaded from this device.'));
+          document.head.append(script);
+        });
+      }
+      const files = [
+        'index.html', 'manifest.webmanifest', 'sw.js',
+        'css/fonts.css', 'css/tailwind.css', 'css/theme.css', 'css/styles.css', 'css/theme-art.css',
+        'css/theme-world.css', 'css/theme-experiences.css', 'css/polish.css', 'css/responsive.css',
+        'js/app.js', 'js/microgpt.js', 'js/search-index.js', 'js/ics.js', 'js/pwa.js',
+        'js/theme-art.js', 'js/theme-experiences.js', 'js/vendor/jszip.min.js',
+        'icons/icon.svg'
+      ];
+      const zip = new window.JSZip();
+      const results = await Promise.all(files.map(async path => {
+        const response = await fetch(new URL(path, document.baseURI).href, { cache: 'no-store' });
+        if (!response.ok) throw new Error(`Could not include ${path} in the package.`);
+        return [path, await response.text()];
+      }));
+      results.forEach(([path, content]) => zip.file(path, content));
+      zip.file('README.txt', 'TaskMeet app package\n\nThis ZIP contains the complete website source. Extract the files together, keep the folder layout, and open index.html from a static web server or publish the folder to any static host.\n\nNothing loads from a CDN: fonts, Tailwind CSS and JSZip are all in this package, so the app works with no network at all.\n\nYour locally saved vault data is not included; use Settings -> Vault backup to export it separately.\n');
+      const blob = await zip.generateAsync({ type: 'blob' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'taskmeet-app-package.zip';
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      notify('Your app package is ready to download.');
+    } catch (error) {
+      notify(error.message || 'Could not create the app package.');
+    } finally {
+      if (button) { button.disabled = false; button.textContent = originalLabel || '↓ Download package (.zip)'; }
+    }
+  }
+
+  function applyPersonalization() {
+    document.body.dataset.mood = state.mood;
+    window.dispatchEvent(new CustomEvent('taskmeet-theme-change', { detail: { mood: state.mood } }));
+    const themeMotifs = { garden:'leaf', nature:'leaf', forest:'leaf', village:'leaf', home:'leaf', wellness:'leaf', doctor:'leaf', waterfall:'wave', beach:'wave', ocean:'wave', oceanic:'wave', train:'wave', galaxy:'star', moon:'star', aurora:'star', night:'star', rocket:'star', wizard:'star', win11:'window', win10:'window', xp:'window', aero:'window' };
+    const motif = themeMotifs[state.mood] || (['nokia','pixel','minecraft','roblox'].includes(state.mood) ? 'tile' : 'grid');
+    document.body.dataset.motif = motif;
+    let themeLayer = $('.theme-atmosphere');
+    if (themeLayer) themeLayer.remove();
+    if (['leaf', 'wave', 'star', 'window'].includes(motif)) {
+      themeLayer = document.createElement('div');
+      themeLayer.className = 'theme-atmosphere';
+      themeLayer.setAttribute('aria-hidden', 'true');
+      const art = {
+        leaf: '<svg viewBox="0 0 520 520" fill="none"><g stroke="currentColor" stroke-width="2"><path d="M82 424C175 350 233 260 300 93M170 349c-85 8-119-40-124-102 66-2 112 23 124 102ZM220 276c-5-77 36-121 99-139 9 63-16 112-99 139ZM271 180c-70-18-95-62-87-119 58 12 91 49 87 119ZM130 379c-60-30-74-70-59-113 48 25 69 62 59 113Z"/></g></svg>',
+        wave: '<svg viewBox="0 0 520 520" fill="none"><g stroke="currentColor" stroke-width="2"><path d="M36 170c72-48 132-48 204 0s132 48 204 0M36 222c72-48 132-48 204 0s132 48 204 0M36 274c72-48 132-48 204 0s132 48 204 0M36 326c72-48 132-48 204 0s132 48 204 0"/><circle cx="370" cy="107" r="38"/></g></svg>',
+        star: '<svg viewBox="0 0 520 520" fill="none"><g fill="currentColor"><circle cx="88" cy="86" r="3"/><circle cx="220" cy="64" r="2"/><circle cx="390" cy="118" r="3"/><circle cx="322" cy="222" r="2"/><circle cx="135" cy="270" r="2"/></g><g stroke="currentColor" stroke-width="2"><path d="m274 96 12 32 32 12-32 12-12 32-12-32-32-12 32-12 12-32Z"/><circle cx="355" cy="332" r="54"/></g></svg>',
+        window: '<svg viewBox="0 0 520 520" fill="none"><g stroke="currentColor" stroke-width="8"><path d="M112 145 244 126v126H112V145ZM263 123l145-21v150H263V123ZM112 270h132v126l-132-19V270ZM263 270h145v150l-145-21V270Z"/></g></svg>'
+      };
+      themeLayer.innerHTML = art[motif] + art[motif];
+      document.body.prepend(themeLayer);
+    }
+    document.body.classList.toggle('expanded-theme', !['garden', 'ocean', 'clay', 'night', 'win11', 'nokia', 'galaxy', 'anime', 'cyberpunk', 'newsroom', 'highcontrast', 'blueprint', 'coffee', 'retro', 'waterfall'].includes(state.mood));
+    const name = state.profileName.trim() || 'Friend';
+    const fullName = $('[data-profile-name]');
+    const initials = $('[data-profile-initials]');
+    if (fullName) fullName.textContent = name;
+         if (initials) initials.textContent = name.split(/\s+/).map(part => part[0]).join('').slice(0, 2).toUpperCase();
+     const greeting = $('#todayView h1');
+           if (greeting) greeting.innerHTML = `${greeting.dataset.greeting || 'Hello'}, ${escapeHTML(name.split(/\s+/)[0])}<span class="text-[#7da18c]">.</span>`;
+
+    const hide = (selector, disabled) => $$(selector).forEach(element => element.classList.toggle('feature-disabled', disabled));
+    hide('.sidebar-link[data-view="Decisions"], .mobile-dock [data-view="Decisions"], #todayView #decisionList', !state.features.decisions);
+    hide('.sidebar-link[data-view="Story"], .mobile-dock [data-view="Story"]', !state.features.story);
+    hide('#todayView #taskList', !state.features.tasks);
+    hide('#notificationBtn, #todayView #planBtn', !state.features.reminders);
+    hide('.choose-attachments, input[type="file"], #storyTabAddFiles', !state.features.attachments);
+    hide('#storyAttachmentGrid', !state.features.attachments);
+    const selectedTheme = THEME_CATALOG.find(([id]) => id === state.mood);
+    const themeSwatch = $('#themeSelectionSwatch');
+    const themeLabel = $('#themeSelectionLabel');
+    const themeSelect = $('#themeSelect');
+    if (selectedTheme) {
+      if (themeLabel) themeLabel.textContent = selectedTheme[2];
+      if (themeSwatch) {
+        themeSwatch.className = `theme-swatch theme-swatch-${selectedTheme[0]}`;
+        themeSwatch.style.setProperty('--swatch-primary', selectedTheme[4][0]);
+        themeSwatch.style.setProperty('--swatch-secondary', selectedTheme[4][1]);
+        themeSwatch.style.setProperty('--swatch-base', selectedTheme[4][2]);
+      }
+      if (themeSelect) themeSelect.value = selectedTheme[0];
+    }
+  }
+
+  function showWelcomeGuide() {
+    openModal('Welcome to TaskMeet', `<p class="mt-0 text-[12px] leading-relaxed text-[#68756c]">A private workspace for notes, decisions, and the next steps connected to them. Everything stays on this device.</p><label for="welcomeName" class="mt-4 block text-[10px] font-semibold text-[#69766d]">What should we call you?</label><input id="welcomeName" maxlength="50" value="${escapeHTML(state.profileName)}" class="mt-1.5 w-full rounded-lg border border-[#dfe6df] px-3 py-2.5 text-[12px]"><div class="mt-4 grid gap-2 sm:grid-cols-3"><div class="rounded-xl bg-[#f4f7f3] p-3"><div class="text-[11px] font-semibold">Capture</div><p class="mb-0 mt-1 text-[10px] leading-relaxed text-[#7d887f]">Save thoughts and attach source files.</p></div><div class="rounded-xl bg-[#f4f7f3] p-3"><div class="text-[11px] font-semibold">Connect</div><p class="mb-0 mt-1 text-[10px] leading-relaxed text-[#7d887f]">Review decisions and follow-ups in one place.</p></div><div class="rounded-xl bg-[#f4f7f3] p-3"><div class="text-[11px] font-semibold">Make it yours</div><p class="mb-0 mt-1 text-[10px] leading-relaxed text-[#7d887f]">Choose features and colors in Settings.</p></div></div><div class="mt-5 flex items-center justify-between"><button id="skipWelcome" class="text-[11px] text-[#87918a]">Not now</button><button id="finishWelcome" class="rounded-lg bg-[#176b55] px-4 py-2.5 text-[11px] font-semibold text-white">Let’s get started →</button></div>`);
+    $('#finishWelcome').onclick = () => {
+      state.profileName = $('#welcomeName').value.trim() || 'Friend';
+      
+      state.welcomeGuideSeen = true;
+      save();
+      applyPersonalization();
+      closeModal();
+             notify(`Welcome, ${state.profileName.split(/\s+/)[0]}. Your vault is ready.`);
+    };
+    $('#skipWelcome').onclick = () => { state.welcomeGuideSeen = true; save(); closeModal(); };
+  }
+
+  function bindView(view) {
+    const alt = $('#alternateView');
+         $('#todayView').classList.toggle('hidden', view !== 'Today');
+     alt.classList.toggle('hidden', view === 'Today');
+     if (view === 'Today') {
+       $('#todayView').classList.remove('view-enter');
+       void $('#todayView').offsetWidth;
+       $('#todayView').classList.add('view-enter');
+     }
+     $('#crumb').textContent = view;
+    if (view === 'Today') return;
+         alt.innerHTML = viewContent[view] || viewContent.Search;
+     alt.classList.remove('view-enter');
+     void alt.offsetWidth;
+     alt.classList.add('view-enter');
+     if (view === 'Decisions') renderLedger();
+    if (view === 'Story') renderStoryView();
+    if (view === 'Inbox') renderInbox();
+    if (view === 'Search') bindSearch();
+    if (view === 'Procedures') $('#verifyProcedure').onclick = () => notify('Procedure re-verified today.');
+         if (view === 'Settings') {
+       bindVaultBackup();
+       $('#notificationSettings').onclick = toggleNotifications;
+      $('#downloadAppPackage').onclick = downloadAppPackage;
+      $('#saveProfileName').onclick = () => {
+        state.profileName = $('#profileNameInput').value.trim() || 'Friend';
+        save(); applyPersonalization(); bindView('Settings');
+        notify(`Name updated to ${state.profileName}.`);
+      };
+      $('#showTutorial').onclick = showWelcomeGuide;
+      $('#themeSelect')?.addEventListener('change', event => {
+        const selectedTheme = THEME_CATALOG.find(([id]) => id === event.target.value);
+        if (!selectedTheme) return;
+        state.mood = selectedTheme[0]; save(); applyPersonalization(); bindView('Settings');
+        notify(`${selectedTheme[2]} theme applied.`);
+      });
+      $$('.feature-toggle', alt).forEach(input => input.onchange = () => {
+        state.features[input.dataset.feature] = input.checked;
+        save(); applyPersonalization();
+        notify(`${input.parentElement.querySelector('span').textContent} ${input.checked ? 'enabled' : 'hidden'}.`);
+      });
+    }
+  }
+  $$('.sidebar-link[data-view]').forEach(button => button.addEventListener('click', () => {
+    $$('.sidebar-link[data-view]').forEach(item => item.classList.toggle('active', item.dataset.view === button.dataset.view));
+    bindView(button.dataset.view);
+    window.scrollTo({
+      top: 0,
+      behavior: 'smooth'
+    });
+  }));
+  $$('[data-goto]').forEach(button => button.addEventListener('click', () => $(`.sidebar-link[data-view="${button.dataset.goto}"]`)?.click()));
+  $('#searchBtn')?.addEventListener('click', () => {
+    $('.sidebar-link[data-view="Search"]')?.click();
+    setTimeout(() => $('#vaultSearch')?.focus(), 20);
+  });
+
+  let taskFilter = 'open';
+
+  function attachRelatedHints(input, target) {
+    if (!input || !target) return;
+    const tokens = value => new Set(String(value || '').toLowerCase().match(/[a-z0-9]{3,}/g) || []);
+    const render = () => {
+      const words = tokens(input.value);
+      if (words.size < 3) { target.replaceChildren(); return; }
+      const candidates = [
+        ...state.inbox.map(note => ({ type: 'Note', title: note.text, text: note.text, date: note.date, index: state.inbox.indexOf(note) })),
+        ...state.decisions.map(decision => ({ type: 'Decision', title: decision[1], text: `${decision[1]} ${decision[5]}`, date: decision[3], index: state.decisions.indexOf(decision) }))
+      ].map(item => {
+        const existing = tokens(item.text);
+        const score = [...words].filter(word => existing.has(word)).length / Math.max(1, Math.min(words.size, existing.size));
+        return { ...item, score };
+      }).filter(item => item.score >= .4).sort((a, b) => b.score - a.score).slice(0, 2);
+      target.innerHTML = candidates.length ? `<p class="mb-1 text-[9px] font-semibold uppercase tracking-wider text-[#87918a]">Possibly related — check before adding</p>${candidates.map(item => `<button type="button" class="related-hit mr-2 mb-1 rounded-lg border border-[#e7ece7] bg-white px-2 py-1 text-left text-[10px] text-[#526057]" data-type="${item.type}" data-index="${item.index}">${escapeHTML(item.type)} · ${escapeHTML(item.title.slice(0, 100))} <span class="text-[#98a199]">${Math.round(item.score * 100)}% match</span></button>`).join('')}` : '';
+      $$('.related-hit', target).forEach(button => button.onclick = () => button.dataset.type === 'Note' ? noteDetail(Number(button.dataset.index)) : decisionDetail(Number(button.dataset.index)));
+    };
+    input.addEventListener('input', render);
+    render();
+  }
+
+  function renderMeetingCarryover() {
+    const target = $('#meetingCarryover');
+    if (!target) return;
+    const openTasks = state.tasks.filter(task => !task.done).slice(0, 4);
+    const openQuestions = state.inbox.filter(note => note.type === 'Meeting').flatMap(note => (window.NoteLens || window.DayDocLens)?.analyze(note.text).questions || []).slice(0, 3);
+    const items = [...openTasks.map(task => ({ label: task.text, type: 'task' })), ...openQuestions.map(question => ({ label: question, type: 'question' }))].slice(0, 5);
+    if (!items.length) { target.innerHTML = '<p class="m-0 text-[10px] text-[#87918a]">No unresolved items to carry forward.</p>'; return; }
+    target.innerHTML = `<details class="rounded-xl border border-[#e7ece7] bg-[#f8faf7] p-3"><summary class="cursor-pointer text-[10px] font-semibold">Carry forward from your vault (${items.length})</summary><div class="mt-2 space-y-1">${items.map(item => `<label class="flex gap-2 py-1 text-[10px] text-[#58645b]"><input type="checkbox" class="carryover-item mt-0.5"><span><span class="text-[#87918a]">${item.type} · </span>${escapeHTML(item.label)}</span></label>`).join('')}</div><button type="button" id="insertCarryover" class="mt-2 text-[10px] font-semibold text-[#287457]">Add selected to meeting note</button></details>`;
+    $('#insertCarryover', target).onclick = () => {
+             const selected = $$('.carryover-item:checked', target).map(input => input.closest('label').querySelector('span').textContent.replace(/^(task|question) · /i, '').trim());
+      if (!selected.length) { notify('Select at least one unresolved item to carry forward.'); return; }
+      const field = $('#meetingText');
+      field.value = `${field.value.trim()}${field.value.trim() ? '\n\n' : ''}Carryover from previous meetings:\n${selected.map(item => `- ${item}`).join('\n')}`;
+      field.dispatchEvent(new Event('input'));
+      notify(`${selected.length} carryover item${selected.length === 1 ? '' : 's'} added to the meeting note.`);
+    };
+  }
+
+  function renderTasks() {
+    const list = $('#taskList');
+    if (!list) return;
+    const visible = state.tasks.filter(task => taskFilter === 'all' || (taskFilter === 'done' ? task.done : !task.done));
+    list.replaceChildren();
+    const count = $('#taskCount');
+    if (count) count.textContent = `${state.tasks.filter(task => !task.done).length} open · ${state.tasks.length} total`;
+    $$('.task-filter').forEach(button => {
+      const selected = button.dataset.taskFilter === taskFilter;
+      button.setAttribute('aria-pressed', String(selected));
+      button.classList.toggle('bg-[#edf4ef]', selected);
+      button.classList.toggle('text-[#287457]', selected);
+      button.classList.toggle('text-[#7c877f]', !selected);
+    });
+    if (!visible.length) {
+      const empty = document.createElement('p');
+      empty.className = 'py-5 text-[11px] text-[#87918a]';
+      empty.textContent = state.tasks.length ? 'No tasks in this filter.' : 'No tasks yet. Add one to keep a next step in view.';
+      list.append(empty);
+      return;
+    }
+    visible.forEach(task => {
+      const row = document.createElement('div');
+      row.className = 'flex items-start gap-3 border-b border-[#f0f2ef] py-3.5';
+             row.innerHTML = `<div class="min-w-0 flex-1"><label class="flex items-start gap-3 cursor-pointer"><input type="checkbox" class="mt-1 accent-[#176b55]" ${task.done ? 'checked' : ''}><span class="text-[12px] text-[#4d5951]"><span class="task-title"></span>${task.waitingOn ? `<span class="ml-2 rounded-full bg-[#fbf2e6] px-1.5 py-0.5 text-[9px] text-[#a57430]">Waiting on ${escapeHTML(task.waitingOn)}</span>` : ''}${task.owner ? `<span class="block mt-1 text-[10px] text-[#75847a]">Owner · ${escapeHTML(task.owner)}</span>` : ''}${task.context ? `<span class="block mt-1 text-[10px] text-[#a0a8a1]">${escapeHTML(task.context)}</span>` : ''}${task.due ? `<span class="block mt-1 text-[10px] text-[#a0a8a1]">Reminder · ${escapeHTML(new Date(task.due).toLocaleString())}</span>` : ''}</span></label>${attachmentMarkup('task', task.id)}<button type="button" class="toggle-task-waiting mt-2 text-[10px] font-semibold text-[#287457]">${task.waitingOn ? 'Clear waiting status' : 'Mark waiting on someone'}</button></div><button type="button" class="remove-task shrink-0 text-[10px] text-[#9aa39c] hover:text-red-600" aria-label="Remove task">×</button>`;
+      $('.task-title', row).textContent = task.text || 'Untitled task';
+              if (task.done) $('.task-title', row).classList.add('line-through', 'opacity-60');
+       $('input', row).onchange = event => {
+         const wasDone = task.done;
+         task.done = event.target.checked;
+         state.reminders.forEach(reminder => {
+           if (reminder.taskId === task.id) reminder.done = task.done;
+         });
+         save(); renderTasks(); renderRadar(); renderDecisionConnection();
+                  notify(task.done ? 'Task completed.' : 'Task reopened.', {
+           action: 'Undo',
+           onAction: () => {
+             task.done = wasDone;
+             state.reminders.forEach(reminder => {
+               if (reminder.taskId === task.id) reminder.done = wasDone;
+             });
+             save(); renderTasks(); renderRadar(); renderDecisionConnection(); renderNotificationBadge();
+           }
+         });
+      };
+             $('.toggle-task-waiting', row).onclick = () => {
+         if (task.waitingOn) { task.waitingOn = ''; save(); renderTasks(); notify('Waiting status cleared.'); return; }
+         const waitingOn = window.prompt('Who or what are you waiting on?');
+         if (!waitingOn?.trim()) return;
+         task.waitingOn = waitingOn.trim().slice(0, 80);
+         save(); renderTasks(); renderRadar();
+         notify(`Marked as waiting on ${task.waitingOn}.`);
+       };
+       $('.remove-task', row).onclick = event => {
+
+        event.preventDefault();
+                 const index = state.tasks.indexOf(task);
+         if (index < 0) return;
+         const linkedReminders = state.reminders.filter(reminder => reminder.taskId === task.id).map(reminder => ({ reminder, done: reminder.done }));
+         linkedReminders.forEach(({ reminder }) => { reminder.done = true; });
+         state.tasks.splice(index, 1);
+         save(); renderTasks(); renderRadar(); renderNotificationBadge();
+         notify('Task removed.', {
+           action: 'Undo',
+           onAction: () => {
+             state.tasks.splice(Math.min(index, state.tasks.length), 0, task);
+             linkedReminders.forEach(({ reminder, done }) => { reminder.done = done; });
+             save(); renderTasks(); renderRadar(); renderNotificationBadge();
+           }
+         });
+      };
+      list.append(row);
+    });
+  }
+
+  $$('.task-filter').forEach(button => button.addEventListener('click', () => {
+    taskFilter = button.dataset.taskFilter;
+    renderTasks();
+  }));
+  $('#addTask')?.addEventListener('click', () => {
+    openModal('Add a task', `<label class="block text-[10px] font-semibold text-[#69766d] mb-1.5">Task</label><input id="taskInput" class="w-full rounded-lg border border-[#dfe6df] px-3 py-2.5 text-[12px]" placeholder="What needs doing?"><label class="block text-[10px] font-semibold text-[#69766d] mt-4 mb-1.5">Owner (optional)</label><input id="taskOwner" maxlength="60" class="w-full rounded-lg border border-[#dfe6df] px-3 py-2.5 text-[12px]" placeholder="Who is taking this?"><label class="block text-[10px] font-semibold text-[#69766d] mt-3 mb-1.5">Waiting on (optional)</label><input id="taskWaitingOn" maxlength="80" class="w-full rounded-lg border border-[#dfe6df] px-3 py-2.5 text-[12px]" placeholder="A person, answer, or dependency"><label class="block text-[10px] font-semibold text-[#69766d] mt-3 mb-1.5">Due date (optional)</label><input id="taskDue" type="datetime-local" class="w-full rounded-lg border border-[#dfe6df] px-3 py-2.5 text-[12px]">${filePicker('taskFiles')}<div class="flex justify-end mt-4"><button id="saveTask" class="bg-[#176b55] text-white rounded-lg px-4 py-2.5 text-[11px] font-semibold">Add task</button></div>`);
+         $('#saveTask').onclick = async () => {
+      const text = $('#taskInput').value.trim();
+      if (!text) {
+        $('#taskInput').focus();
+        return;
+      }
+             const dueValue = $('#taskDue').value;
+         const dueDate = dueValue ? new Date(dueValue) : null;
+         if (dueDate && (Number.isNaN(dueDate.getTime()) || dueDate < new Date())) { notify('Choose a future due date, or clear the field.'); return; }
+         const due = dueDate ? dueDate.toISOString() : '';
+               const task = { id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, text, due, owner: $('#taskOwner').value.trim(), waitingOn: $('#taskWaitingOn').value.trim(), done: false };
+       state.tasks.unshift(task);
+       await storeFiles($('#taskFiles').files, 'task', task.id);
+             if (due) state.reminders.push({
+         id: Date.now(),
+         text,
+         due,
+         done: false,
+         taskId: task.id
+       });
+      save();
+      closeModal();
+      renderTasks();
+      renderRadar();
+      renderNotificationBadge();
+      notify(due ? 'Task added and reminder scheduled.' : 'Task added to today’s threads.');
+    };
+  });
+  $('#savePlan')?.addEventListener('click', () => {
+    const value = $('#planInput').value.trim();
+    if (value) {
+      state.plan = value;
+      save();
+      notify('Today’s intention saved on this device.');
+    } else notify('Write an intention first, or leave it blank for now.');
+    $('#planInput').value = '';
+  });
+  $('#planBtn')?.addEventListener('click', () => {
+    openModal('Plan your day', `<p class="text-[12px] text-[#78837b] mt-0 mb-4">What would make today feel well spent?</p><textarea id="modalPlan" rows="4" class="w-full rounded-xl border border-[#dfe6df] p-3.5 text-[13px]" placeholder="One thing I want to move forward…">${escapeHTML(state.plan)}</textarea><div class="flex justify-end mt-4"><button id="saveModalPlan" class="rounded-lg bg-[#176b55] px-4 py-2.5 text-[11px] font-semibold text-white">Save intention</button></div>`);
+    $('#saveModalPlan').onclick = () => {
+      state.plan = $('#modalPlan').value.trim();
+      save();
+      if ($('#planInput')) $('#planInput').value = state.plan;
+      closeModal();
+      notify('Your intention was saved.');
+    };
+  });
+
+  function renderDecisionConnection() {
+    const target = $('#decisionConnection');
+    if (!target) return;
+    const decision = state.decisions.find(item => item[2] === 'Accepted') || state.decisions.find(item => item[2] === 'Proposed');
+    if (!decision) { target.innerHTML = '<p class="m-0 text-[10px] text-[#87918a]">Log a decision to see its evidence and next steps connected here.</p>'; return; }
+    const meta = decision[6] || {};
+    const note = meta.sourceNoteId ? state.inbox.find(item => item.id === meta.sourceNoteId) : state.inbox.find(item => String(item.text || '').toLowerCase().includes(String(decision[1]).toLowerCase()));
+    const nextTask = state.tasks.find(task => task.decisionId === decision[0] && !task.done) || state.tasks.find(task => !task.done);
+    target.innerHTML = `<button id="openConnectedDecision" type="button" class="w-full rounded-lg bg-[#f7f9f6] p-3 text-left"><div class="text-[9px] font-mono text-[#7b8e80]">${escapeHTML(decision[0])} · ${escapeHTML(decision[2])}</div><div class="mt-1 text-[11px] font-semibold">${escapeHTML(decision[1])}</div></button><div class="space-y-2 text-[10px] text-[#707c73]"><p class="m-0"><strong class="text-[#435047]">The rationale</strong> · ${escapeHTML(decision[5] || 'No rationale recorded yet.')}</p><p class="m-0"><strong class="text-[#435047]">The evidence</strong> · ${note ? escapeHTML(`${note.type || 'Note'} · ${note.date || 'Saved locally'}`) : escapeHTML(decision[4] || 'No source note linked')}</p><p class="m-0"><strong class="text-[#435047]">The next step</strong> · ${nextTask ? escapeHTML(nextTask.text) : 'No open follow-up yet'}</p></div><div class="border-t border-[#eef0ed] pt-3 text-[9px] text-[#9ba49d]">${meta.health === 'Needs attention' ? 'Needs attention' : 'One thread, all the context'}${meta.reviewDue ? ` · Review ${escapeHTML(meta.reviewDue)}` : ''}</div>`;
+    $('#openConnectedDecision', target).onclick = () => decisionDetail(state.decisions.indexOf(decision));
+  }
+
+  function renderRadar() {
+    const rows = $('#decisionRadarRows');
+    if (!rows) return;
+    const proposals = state.decisions
+      .map((decision, index) => ({ decision, index }))
+      .filter(item => item.decision[2] === 'Proposed');
+    const missingFollowThrough = state.decisions
+      .map((decision, index) => ({ decision, index }))
+      .filter(item => item.decision[2] === 'Accepted' && !state.tasks.some(task => task.decisionId === item.decision[0] && !task.done));
+    const needsReview = state.decisions.map((decision, index) => ({ decision, index, meta: decision[6] || {} }))
+      .filter(item => item.meta.health === 'Needs attention' || (item.meta.reviewDue && new Date(`${item.meta.reviewDue}T23:59:59`) <= new Date()));
+         const signals = [
+       ...needsReview.map(item => ({ ...item, kind: 'review' })),
+       ...proposals.map(item => ({ ...item, kind: 'proposal' })),
+       ...missingFollowThrough.map(item => ({ ...item, kind: 'followup' }))
+    ].slice(0, 4);
+    const count = $('#radarCount');
+    if (count) count.textContent = signals.length ? `${signals.length} open loop${signals.length === 1 ? '' : 's'}` : 'All clear';
+    if (!signals.length) {
+      rows.innerHTML = '<div class="rounded-lg bg-[#f4f8f4] border border-[#e8efe9] p-3"><div class="text-[11px] font-semibold text-[#3f7657]">Nothing slipping through.</div><p class="text-[10px] text-[#829087] mt-1 mb-0 leading-relaxed">Your proposed decisions are handled and accepted calls have a follow-up attached.</p></div>';
+      return;
+    }
+    rows.innerHTML = signals.map(({ decision, index, kind }) => `<div class="rounded-lg border border-[#edf0ec] p-3"><div class="flex items-start gap-2"><span class="mt-1 w-1.5 h-1.5 rounded-full ${kind === 'proposal' ? 'bg-[#d69b4c]' : 'bg-[#79a189]'} shrink-0"></span><div class="min-w-0 flex-1"><div class="text-[9px] font-mono text-[#8b978e]">${escapeHTML(decision[0])} · ${kind === 'proposal' ? 'AWAITING A CALL' : kind === 'review' ? 'CHECK-IN DUE' : 'NO NEXT STEP'}</div><div class="text-[11px] font-semibold text-[#46534a] mt-1 leading-snug">${escapeHTML(decision[1])}</div><button type="button" class="radar-action mt-2 text-[10px] text-[#287457] font-semibold hover:underline" data-kind="${kind}" data-index="${index}">${kind === 'proposal' ? 'Review decision →' : kind === 'review' ? 'Review status →' : 'Add follow-up →'}</button></div></div></div>`).join('');
+    $$('.radar-action', rows).forEach(button => button.onclick = () => {
+      const index = Number(button.dataset.index);
+      const decision = state.decisions[index];
+      if (!decision) return;
+             if (button.dataset.kind === 'proposal' || button.dataset.kind === 'review') {
+        decisionDetail(index);
+        return;
+      }
+      openFollowup(index);
+    });
+  }
+
+  function openFollowup(index) {
+    const decision = state.decisions[index];
+    if (!decision) return;
+    openModal('Connect a next step', `<div class="rounded-xl bg-[#f3f7f3] border border-[#e7eee8] p-3 mb-4"><div class="text-[9px] uppercase tracking-wider text-[#819187]">Linked decision · ${escapeHTML(decision[0])}</div><div class="text-[12px] font-semibold mt-1">${escapeHTML(decision[1])}</div></div><label class="block text-[10px] font-semibold text-[#69766d] mb-1.5" for="followupText">The next action</label><input id="followupText" class="w-full rounded-lg border border-[#dfe6df] px-3 py-2.5 text-[12px]" value="Follow up: ${escapeHTML(decision[1])}"><label class="block text-[10px] font-semibold text-[#69766d] mt-3 mb-1.5" for="followupOwner">Owner (optional)</label><input id="followupOwner" maxlength="60" class="w-full rounded-lg border border-[#dfe6df] px-3 py-2.5 text-[12px]" placeholder="Who will take this?"><label class="block text-[10px] font-semibold text-[#69766d] mt-3 mb-1.5" for="followupDue">Due date (optional)</label><input id="followupDue" type="datetime-local" class="w-full rounded-lg border border-[#dfe6df] px-3 py-2.5 text-[12px]"><div class="flex justify-end mt-4"><button id="saveFollowup" class="bg-[#176b55] text-white rounded-lg px-4 py-2.5 text-[11px] font-semibold">Link follow-up</button></div>`);
+    $('#saveFollowup').onclick = () => {
+      const text = $('#followupText').value.trim();
+      if (!text) {
+        $('#followupText').focus();
+        return;
+      }
+      const dueValue = $('#followupDue').value;
+             const dueDate = dueValue ? new Date(dueValue) : null;
+       if (dueDate && (Number.isNaN(dueDate.getTime()) || dueDate < new Date())) { notify('Choose a future due date, or clear the field.'); return; }
+       const due = dueDate ? dueDate.toISOString() : '';
+             const task = { id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, text, due, owner: $('#followupOwner').value.trim(), waitingOn: '', done: false, decisionId: decision[0] };
+      state.tasks.unshift(task);
+             if (due) state.reminders.push({
+         id: Date.now(),
+         text,
+         due,
+         done: false,
+         taskId: task.id
+       });
+      save();
+      closeModal();
+      renderTasks();
+      renderRadar();
+      renderNotificationBadge();
+      notify(due ? 'Follow-up linked and reminder scheduled.' : 'Follow-up linked to the decision.');
+    };
+  }
+
+  function renderNotificationBadge() {
+    const badge = $('#notificationCount');
+    if (!badge) return;
+    const count = state.reminders.filter(r => !r.done).length;
+    badge.textContent = count > 9 ? '9+' : String(count);
+    badge.classList.toggle('hidden', count === 0);
+  }
+
+  function showNotifications() {
+    const items = state.reminders.filter(r => !r.done).sort((a, b) => new Date(a.due) - new Date(b.due));
+    const rows = items.length ? items.map(r => `<div class="rounded-xl border border-[#e9eee9] p-3 mb-2"><div class="text-[12px] font-semibold">${escapeHTML(r.text)}</div><div class="text-[10px] text-[#929b94] mt-1">${escapeHTML(new Date(r.due).toLocaleString())}</div><button class="dismiss-reminder mt-2 text-[10px] text-[#287457] font-semibold" data-id="${r.id}">Mark done</button></div>`).join('') : '<p class="text-[11px] text-[#87918a]">You’re all caught up. Add a reminder to keep a task on your radar.</p>';
+    openModal('Notifications & reminders', `${rows}<div class="border-t border-[#edf0ec] pt-4 mt-4"><h3 class="text-[12px] font-semibold mb-3">Add a reminder</h3><input id="reminderText" class="w-full rounded-lg border border-[#dfe6df] px-3 py-2.5 text-[12px]" placeholder="What should you remember?"><input id="reminderDue" type="datetime-local" class="mt-2 w-full rounded-lg border border-[#dfe6df] px-3 py-2.5 text-[12px]"><button id="saveReminder" class="mt-3 rounded-lg bg-[#176b55] px-4 py-2.5 text-[11px] font-semibold text-white">Save reminder</button><button id="remindersToCalendar" type="button" class="mt-3 ml-2 rounded-lg border border-[#dfe6df] px-3 py-2.5 text-[11px] font-semibold text-[#287457]">Add to calendar (.ics)</button><p class="text-[10px] text-[#929b94] mt-2 mb-0">Reminders are stored in this browser. They can alert you while TaskMeet is open.</p></div>`);
+    $$('.dismiss-reminder', panel).forEach(button => button.onclick = () => {
+      const reminder = state.reminders.find(item => item.id === Number(button.dataset.id));
+      if (reminder) reminder.done = true;
+      save();
+      showNotifications();
+      renderNotificationBadge();
+      notify('Reminder marked done.');
+    });
+    $('#remindersToCalendar').onclick = () => { closeModal(); exportCalendar(); };
+    $('#saveReminder').onclick = () => {
+      const text = $('#reminderText').value.trim();
+      const dueValue = $('#reminderDue').value;
+      if (!text || !dueValue) {
+        notify('Add a reminder name and date/time.');
+        return;
+      }
+      const due = new Date(dueValue);
+      if (Number.isNaN(due.getTime()) || due <= new Date()) {
+        notify('Choose a future date and time.');
+        return;
+      }
+      state.reminders.push({
+        id: Date.now(),
+        text,
+        due: due.toISOString(),
+        done: false
+      });
+      save();
+      renderNotificationBadge();
+      showNotifications();
+      notify('Reminder saved.');
+    };
+  }
+  async function toggleNotifications() {
+    if (state.notificationsEnabled) {
+      state.notificationsEnabled = false;
+      save();
+      bindView('Settings');
+      notify('Browser notifications turned off. In-app reminders remain available.');
+      return;
+    }
+    if (!('Notification' in window)) {
+      notify('Browser notifications are not supported here. In-app reminders still work.');
+      return;
+    }
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission === 'granted') {
+        state.notificationsEnabled = true;
+        save();
+        bindView('Settings');
+        notify('Browser notifications enabled.');
+      } else notify('Permission was not granted. In-app reminders still work.');
+    } catch (_) {
+      notify('Could not request notification permission. In-app reminders still work.');
+    }
+  }
+  function openCommandPalette() {
+    const commands = [
+      { title: 'Quick capture', hint: 'Save a thought to your inbox', run: capture },
+      { title: 'Process a meeting', hint: 'Find decisions and follow-ups', run: processMeeting },
+      { title: 'Write the story so far', hint: 'Connect notes, decisions, and next steps locally', run: openStory },
+      { title: 'Log a decision', hint: 'Create a proposed ledger entry', run: newDecision },
+      { title: 'Add a task', hint: 'Create a task or reminder', run: () => $('#addTask')?.click() },
+      { title: 'Open reminders', hint: 'See what is coming up', run: showNotifications },
+      { title: 'Search your vault', hint: 'Find decisions and evidence', run: () => $('.sidebar-link[data-view="Search"]')?.click() },
+      { title: 'Go to today', hint: 'Return to your daily workspace', run: () => $('.sidebar-link[data-view="Today"]')?.click() },
+      { title: 'Plan my day', hint: 'Set or update today’s intention', run: () => $('#planBtn')?.click() }
+    ];
+    const draw = (query = '') => {
+      const needle = query.trim();
+      const filtered = commands.filter(item => `${item.title} ${item.hint}`.toLowerCase().includes(needle.toLowerCase()));
+      const list = $('#commandResults', panel);
+      if (!list) return;
+      // Two words in, the palette also searches the vault itself, so one box
+      // both runs commands and finds the note you were about to go looking for.
+      const vault = needle.length >= 2 && window.TaskMeetSearch ? (getSearchIndex()?.search(needle, { limit: 5 }) || []) : [];
+      const actionMarkup = filtered.map((item, index) => `<button type="button" class="command-option flex w-full items-center justify-between gap-4 rounded-xl px-3 py-3 text-left hover:bg-[#f2f6f2]" data-kind="command" data-command="${index}"><span><span class="block text-[12px] font-semibold text-[#344239]">${escapeHTML(item.title)}</span><span class="block mt-0.5 text-[10px] text-[#87918a]">${escapeHTML(item.hint)}</span></span><span class="text-[#9aa49c]">↵</span></button>`).join('');
+      const vaultMarkup = vault.length
+        ? `<div class="px-3 pb-1 pt-3 text-[9px] font-bold uppercase tracking-[1.1px] text-[#9aa49c]">In your vault</div>` + vault.map((hit, index) => `<button type="button" class="command-option flex w-full items-center justify-between gap-4 rounded-xl px-3 py-2.5 text-left hover:bg-[#f2f6f2]" data-kind="vault" data-vault="${index}"><span class="min-w-0"><span class="block truncate text-[12px] font-medium text-[#344239]">${escapeHTML(hit.title.slice(0, 90))}</span><span class="block truncate mt-0.5 text-[10px] text-[#87918a]">${hit.type} · ${escapeHTML(hit.snippet.replace(/<[^>]+>/g, '').slice(0, 90))}</span></span><span class="text-[#9aa49c]">↗</span></button>`).join('')
+        : '';
+      list.innerHTML = (actionMarkup || vaultMarkup)
+        ? `${actionMarkup}${vaultMarkup}`
+        : '<p class="px-3 py-4 text-[11px] text-[#87918a]">No matching actions, notes, decisions, or follow-ups.</p>';
+      $$('.command-option', list).forEach(button => button.onclick = () => {
+        if (button.dataset.kind === 'vault') {
+          const hit = vault[Number(button.dataset.vault)];
+          if (!hit) return;
+          closeModal();
+          openSearchHit(hit.type, hit.index);
+          return;
+        }
+        const item = filtered[Number(button.dataset.command)];
+        if (!item) return;
+        closeModal();
+        item.run();
+      });
+    };
+    openModal('Quick actions', '<label for="commandQuery" class="sr-only">Filter quick actions</label><input id="commandQuery" autocomplete="off" class="w-full rounded-xl border border-[#dfe6df] px-3.5 py-3 text-[12px] outline-none focus:border-[#77a389]" placeholder="What would you like to do?"><div id="commandResults" class="mt-3 max-h-[55vh] overflow-y-auto"></div><p class="mt-3 mb-0 text-[9px] text-[#9ba49d]">Tip: use Ctrl/⌘ + Shift + P from anywhere.</p>');
+    draw();
+    const input = $('#commandQuery', panel);
+    input.oninput = () => draw(input.value.trim());
+    setTimeout(() => input.focus(), 20);
+  }
+  $('#commandBtn')?.addEventListener('click', openCommandPalette);
+  $('#notificationBtn')?.addEventListener('click', showNotifications);
+  $('#verifyBtn')?.addEventListener('click', () => openModal('Notes to re-verify', `<p class="text-[11px] leading-relaxed text-[#77827a] mt-0">A quick review keeps your reference notes trustworthy.</p><div class="mt-4 space-y-2"><div class="border border-[#e9eee9] rounded-xl p-3"><div class="text-[12px] font-semibold">SSO rollout checklist</div><div class="text-[10px] text-[#929b94] mt-1">Reference · last verified 13 months ago</div><div class="flex gap-2 mt-3"><button class="verify-action">Verify</button><button class="edit-action">Edit reference</button><button class="archive-action">Archive</button></div></div><div class="border border-[#e9eee9] rounded-xl p-3"><div class="text-[12px] font-semibold">Customer handoff process</div><div class="text-[10px] text-[#929b94] mt-1">Procedure · last verified 7 months ago</div><div class="flex gap-2 mt-3"><button class="verify-action">Verify</button><button class="edit-action">Edit reference</button><button class="archive-action">Archive</button></div></div></div>`));
+  $('#reviewNotes')?.addEventListener('click', () => $('#verifyBtn').click());
+  $('#modalPanel')?.addEventListener('click', e => {
+    const action = e.target.closest('.verify-action, .edit-action, .archive-action');
+    if (!action) return;
+    const card = action.closest('.border');
+    if (action.classList.contains('edit-action')) {
+      closeModal();
+      notify('Note opened for editing.');
+      return;
+    }
+    card.remove();
+    notify(action.classList.contains('archive-action') ? 'Note moved to archive.' : 'Note re-verified today.');
+    if (!$('.verify-action', panel)) closeModal();
+  });
+  $('#modal')?.addEventListener('click', e => {
+    if (e.target === modal) closeModal();
+  });
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeModal();
+    if (e.key === 'Tab' && modal && !modal.classList.contains('hidden')) {
+      const focusable = $$('button:not(:disabled), a[href], input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex="-1"])', panel).filter(element => element.getClientRects().length);
+      if (!focusable.length) { e.preventDefault(); panel.focus(); return; }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (e.shiftKey && (document.activeElement === first || !panel.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.code === 'Space') {
+      e.preventDefault();
+      capture();
+    }
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'p') {
+      e.preventDefault();
+      openCommandPalette();
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      $('#searchBtn')?.click();
+    }
+    // The sidebar has advertised ⌘1–⌘6 next to each view since the first build;
+    // until now nothing was bound to them. Bound in the order the sidebar lists.
+    if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && /^[1-6]$/.test(e.key)) {
+      const view = ['Today', 'Decisions', 'Inbox', 'Story', 'Search', 'Settings'][Number(e.key) - 1];
+      const link = $(`.sidebar-link[data-view="${view}"]`);
+      if (link) { e.preventDefault(); link.click(); }
+    }
+    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'm') {
+      e.preventDefault();
+      $('#planBtn')?.click();
+    }
+  });
+
+  function scheduleReminderCheck() {
+    window.clearTimeout(reminderTimer);
+    const nextDue = state.reminders.reduce((earliest, reminder) => {
+      if (reminder.done || reminder.notified) return earliest;
+      const due = new Date(reminder.due).getTime();
+      return Number.isFinite(due) && due < earliest ? due : earliest;
+    }, Infinity);
+    if (Number.isFinite(nextDue)) {
+      reminderTimer = window.setTimeout(checkReminders, Math.min(Math.max(0, nextDue - Date.now()), 2147483647));
+    }
+  }
+
+  function checkReminders() {
+    const now = Date.now();
+    let changed = false;
+    state.reminders.forEach(reminder => {
+      if (!reminder.done && !reminder.notified && new Date(reminder.due).getTime() <= now) {
+        reminder.notified = true;
+        changed = true;
+        notify(reminder.text, {
+          system: true,
+          title: 'Note reminder'
+        });
+      }
+    });
+    if (changed) save();
+    scheduleReminderCheck();
+  }
+  const dateLabel = $('#todayView > div:first-child > div:first-child');
+  if (dateLabel) dateLabel.textContent = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }).format(new Date());
+  const greetingTitle = $('#todayView h1');
+  if (greetingTitle) {
+    const hour = new Date().getHours();
+    const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+    greetingTitle.dataset.greeting = greeting;
+  }
+  applyPersonalization();
+  renderTasks();
+  renderRadar();
+  renderDecisionConnection();
+  renderNotificationBadge();
+  if (state.plan && $('#planInput')) $('#planInput').value = state.plan;
+  checkReminders();
+  document.addEventListener('taskmeet-offline-ready', () => notify('Saved on this device. TaskMeet now opens offline.'));
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) checkReminders();
+  });
+  // Always offer the tour once for this onboarding version, including existing previews.
+  if (!state.welcomeGuideSeen) window.setTimeout(showWelcomeGuide, 250);
+})();

@@ -1,0 +1,313 @@
+#!/usr/bin/env node
+/*
+ * TaskMeet browser smoke test.
+ *
+ *   npm run smoke            # needs `npm i -D puppeteer-core` and a Chrome binary
+ *   PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium npm run smoke
+ *
+ * Serves docs/ at the origin root, so the app is reached at /play/ exactly the
+ * way GitHub Pages serves it at /TaskMeet/play/ — a project subpath. That is the
+ * condition the old absolute paths broke on, and this is the test that proves
+ * the fix.
+ *
+ * Checks: no console errors, no failed requests, the app renders, search ranks
+ * and highlights, the command palette finds vault items, the service worker
+ * registers, the calendar writer loads. Writes docs/screenshot.png and
+ * docs/screenshot-mobile.png.
+ */
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import puppeteer from 'puppeteer-core';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DOCS = path.join(ROOT, 'docs');
+const EXECUTABLE = process.env.PUPPETEER_EXECUTABLE_PATH || 'chromium';
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.woff2': 'font/woff2',
+  '.ics': 'text/calendar; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8'
+};
+
+const server = http.createServer((request, response) => {
+  const url = decodeURIComponent(request.url.split('?')[0]);
+  let file = path.join(DOCS, url);
+  if (url.endsWith('/')) file = path.join(file, 'index.html');
+  if (!file.startsWith(DOCS)) { response.writeHead(403).end(); return; }
+  fs.readFile(file, (error, body) => {
+    if (error) { response.writeHead(404, { 'Content-Type': 'text/plain' }).end('not found'); return; }
+    response.writeHead(200, {
+      'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream',
+      'Service-Worker-Allowed': '/',
+      'Cache-Control': 'no-store'
+    });
+    response.end(body);
+  });
+});
+
+let passed = 0;
+const failures = [];
+function check(name, condition, detail = '') {
+  if (condition) { passed += 1; process.stdout.write(`  ok   ${name}\n`); }
+  else { failures.push(name); process.stdout.write(`  FAIL ${name}${detail ? ` — ${detail}` : ''}\n`); }
+}
+
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+const base = `http://127.0.0.1:${server.address().port}/play/`;
+process.stdout.write(`serving ${DOCS} at ${base}\n\n`);
+
+const browser = await puppeteer.launch({
+  executablePath: EXECUTABLE,
+  headless: 'new',
+  args: ['--no-sandbox', '--disable-dev-shm-usage', '--force-device-scale-factor=1']
+});
+
+try {
+  const page = await browser.newPage();
+  await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 1 });
+  const consoleErrors = [];
+  const failedRequests = [];
+  page.on('console', message => { if (message.type() === 'error') consoleErrors.push(message.text()); });
+  page.on('pageerror', error => consoleErrors.push(`pageerror: ${error.message}`));
+  page.on('requestfailed', request => failedRequests.push(`${request.url()} ${request.failure()?.errorText || ''}`));
+  page.on('response', response => { if (response.status() >= 400) failedRequests.push(`${response.status()} ${response.url()}`); });
+
+  await page.goto(base, { waitUntil: 'networkidle2' });
+  await new Promise(resolve => setTimeout(resolve, 700));
+
+  // First run opens the welcome tour as a modal over the whole app. It has to be
+  // dismissed before anything behind it can be clicked — which is also the first
+  // thing a new user does, so it belongs in the smoke path.
+  const welcome = await page.evaluate(() => {
+    const modal = document.querySelector('#modal');
+    const open = modal && !modal.classList.contains('hidden');
+    if (open) document.querySelector('#skipWelcome')?.click();
+    return open;
+  });
+  if (welcome) {
+    await new Promise(resolve => setTimeout(resolve, 350));
+    check('welcome tour can be dismissed', await page.evaluate(() => document.querySelector('#modal').classList.contains('hidden')));
+  }
+
+  check('page loads with no console errors', consoleErrors.length === 0, consoleErrors.join(' | '));
+  check('every request succeeds', failedRequests.length === 0, failedRequests.join(' | '));
+
+  const shell = await page.evaluate(() => ({
+    title: document.title,
+    navLinks: document.querySelectorAll('.sidebar-link[data-view]').length,
+    stamp: document.querySelector('#buildStamp')?.textContent?.trim() || '',
+    bodyFont: getComputedStyle(document.body).fontFamily,
+    primary: getComputedStyle(document.documentElement).getPropertyValue('--color-primary').trim(),
+    search: Boolean(window.TaskMeetSearch),
+    calendar: Boolean(window.TaskMeetICS),
+    pwa: Boolean(window.TaskMeetPWA)
+  }));
+  check('app shell rendered', shell.navLinks >= 6, `${shell.navLinks} nav links`);
+  check('build stamp is visible', /^v\d+\.\d+\.\d+/.test(shell.stamp), shell.stamp);
+  check('self-hosted fonts applied', /DM Sans/i.test(shell.bodyFont), shell.bodyFont);
+  check('theme tokens applied', shell.primary === '#176b55', shell.primary);
+  check('search, calendar and pwa modules loaded', shell.search && shell.calendar && shell.pwa);
+
+  // ---- search view
+  await page.click('.sidebar-link[data-view="Search"]');
+  await new Promise(resolve => setTimeout(resolve, 300));
+  await page.type('#vaultSearch', 'security review');
+  await new Promise(resolve => setTimeout(resolve, 300));
+  const search = await page.evaluate(() => ({
+    hits: document.querySelectorAll('#searchResults .search-hit').length,
+    marked: document.querySelectorAll('#searchResults mark').length,
+    firstType: document.querySelector('#searchResults .search-hit')?.dataset.type || '',
+    firstTitle: document.querySelector('#searchResults .search-hit h3')?.textContent || '',
+    types: [...document.querySelectorAll('#searchResults .search-hit')].map(el => el.dataset.type)
+  }));
+  check('search returns ranked hits', search.hits > 0, `${search.hits} hits`);
+  check('search highlights the match', search.marked > 0, `${search.marked} marks`);
+  // The sample vault has the phrase in a task, a note and a decision. What matters
+  // is that all three kinds are reachable and the top hit is a title match.
+  check('search spans decisions and follow-ups', ['decision', 'task'].every(type => search.types.includes(type)), search.types.join(','));
+  check('the top hit is a title match', /security/i.test(search.firstTitle), search.firstTitle);
+
+  await page.click('#vaultSearch', { clickCount: 3 });
+  await page.type('#vaultSearch', 'type:task security');
+  await new Promise(resolve => setTimeout(resolve, 300));
+  const filtered = await page.evaluate(() => [...document.querySelectorAll('#searchResults .search-hit')].map(el => el.dataset.type));
+  check('type: filter restricts results', filtered.length > 0 && filtered.every(type => type === 'task'), filtered.join(','));
+
+  // ---- command palette
+  await page.keyboard.down('Control');
+  await page.keyboard.down('Shift');
+  await page.keyboard.press('KeyP');
+  await page.keyboard.up('Shift');
+  await page.keyboard.up('Control');
+  await new Promise(resolve => setTimeout(resolve, 350));
+  await page.type('#commandQuery', 'okta');
+  await new Promise(resolve => setTimeout(resolve, 350));
+  const palette = await page.evaluate(() => ({
+    open: !document.querySelector('#modal')?.classList.contains('hidden'),
+    vaultItems: document.querySelectorAll('.command-option[data-kind="vault"]').length
+  }));
+  check('command palette opens', palette.open);
+  check('command palette searches the vault', palette.vaultItems > 0, `${palette.vaultItems} vault rows`);
+  await page.keyboard.press('Escape');
+  await new Promise(resolve => setTimeout(resolve, 250));
+
+  // ---- keyboard shortcuts the sidebar advertises
+  await page.keyboard.down('Control');
+  await page.keyboard.press('Digit2');
+  await page.keyboard.up('Control');
+  await new Promise(resolve => setTimeout(resolve, 300));
+  const shortcut = await page.evaluate(() => ({
+    crumb: document.querySelector('#crumb')?.textContent?.trim() || '',
+    ledger: Boolean(document.querySelector('#ledgerRows .ledger-item'))
+  }));
+  check('Ctrl+2 opens the decision ledger as the sidebar claims', shortcut.crumb === 'Decisions' && shortcut.ledger, JSON.stringify(shortcut));
+
+  await page.keyboard.down('Control');
+  await page.keyboard.press('KeyK');
+  await page.keyboard.up('Control');
+  await new Promise(resolve => setTimeout(resolve, 300));
+  const quickSearch = await page.evaluate(() => ({
+    crumb: document.querySelector('#crumb')?.textContent?.trim() || '',
+    focused: document.activeElement?.id || ''
+  }));
+  check('Ctrl+K jumps to search and focuses the field', quickSearch.crumb === 'Search' && quickSearch.focused === 'vaultSearch', JSON.stringify(quickSearch));
+
+  // ---- settings: calendar + offline
+  await page.click('.sidebar-link[data-view="Settings"]');
+  await new Promise(resolve => setTimeout(resolve, 350));
+  const settings = await page.evaluate(() => ({
+    calendar: Boolean(document.querySelector('#exportCalendar')),
+    install: Boolean(document.querySelector('#installApp')),
+    offline: document.querySelector('#offlineStatus')?.textContent?.trim() || '',
+    backup: Boolean(document.querySelector('#exportVault'))
+  }));
+  check('settings offers calendar export', settings.calendar);
+  check('settings offers install and reports offline state', settings.install && settings.offline.length > 0, settings.offline);
+  check('settings keeps the vault backup', settings.backup);
+
+  const calendarText = await page.evaluate(() => window.TaskMeetICS.build({
+    reminders: [{ id: 1, text: 'Smoke test reminder', due: new Date(Date.now() + 86_400_000).toISOString(), done: false }],
+    decisions: [['DR-9', 'Smoke test decision', 'Accepted', 'today', 'test', 'body', { reviewDue: '2026-12-01' }]],
+    tasks: []
+  }).text);
+  check('calendar writer produces a VCALENDAR', calendarText.startsWith('BEGIN:VCALENDAR') && calendarText.includes('Smoke test reminder'));
+
+  // ---- service worker
+  await new Promise(resolve => setTimeout(resolve, 1200));
+  const sw = await page.evaluate(async () => {
+    if (!('serviceWorker' in navigator)) return { supported: false };
+    const registration = await navigator.serviceWorker.getRegistration();
+    return {
+      supported: true,
+      registered: Boolean(registration),
+      active: Boolean(registration?.active),
+      cached: await caches.keys()
+    };
+  });
+  check('service worker registers and activates', sw.supported && sw.registered && sw.active, JSON.stringify(sw));
+  check('app shell is cached for offline use', Array.isArray(sw.cached) && sw.cached.length > 0, JSON.stringify(sw.cached));
+
+  // ---- contrast of filled controls
+  // The estate has shipped this defect eighteen times: a filled button whose label
+  // is painted from a fixed ink instead of the token that flips with the fill. It
+  // measures fine in the mode you happen to look at. So measure it.
+  // Written as a real function, not a string: a snippet inside a template literal
+  // loses one level of backslash, and the colour regex silently stops matching.
+  const measureControls = (target, selector) => target.evaluate(sel => {
+    const luminance = rgb => {
+      const channel = value => {
+        const v = value / 255;
+        return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+      };
+      return 0.2126 * channel(rgb[0]) + 0.7152 * channel(rgb[1]) + 0.0722 * channel(rgb[2]);
+    };
+    const parseColor = value => {
+      const match = value.match(/^rgba?[(]([^)]+)[)]$/);
+      if (!match) return null;
+      const parts = match[1].split(',').map(part => Number(part.trim()));
+      return { rgb: parts.slice(0, 3), alpha: parts.length > 3 ? parts[3] : 1 };
+    };
+    const ratioOf = (foreground, background) => {
+      const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+      return (values[0] + 0.05) / (values[1] + 0.05);
+    };
+    const results = [];
+    document.querySelectorAll(sel).forEach(element => {
+      const style = getComputedStyle(element);
+      const background = parseColor(style.backgroundColor);
+      const foreground = parseColor(style.color);
+      if (!background || !foreground || background.alpha < 0.9) return;
+      const box = element.getBoundingClientRect();
+      if (box.width < 4 || box.height < 4) return;
+      results.push({
+        label: (element.textContent || '').trim().slice(0, 40) || element.id || 'control',
+        ratio: Number(ratioOf(foreground.rgb, background.rgb).toFixed(2))
+      });
+    });
+    return results;
+  }, selector);
+
+  const appControls = await measureControls(page, '#captureBtn, #downloadAppPackage, #exportVault, .mobile-dock .sidebar-link.active');
+  const weakApp = appControls.filter(item => !(item.ratio >= 4.5));
+  check('filled app controls keep a readable label', appControls.length > 0 && weakApp.length === 0,
+    weakApp.length ? weakApp.map(item => `${item.label} ${item.ratio}:1`).join(', ') : 'no filled control found to measure');
+
+  // ---- the landing page
+  const landing = await browser.newPage();
+  const landingErrors = [];
+  landing.on('pageerror', error => landingErrors.push(error.message));
+  await landing.setViewport({ width: 1440, height: 900 });
+  await landing.goto(new URL('/', base).href, { waitUntil: 'networkidle2' });
+  await new Promise(resolve => setTimeout(resolve, 400));
+  const landingFacts = await landing.evaluate(() => ({
+    demoLinks: document.querySelectorAll('a[href="play/"]').length,
+    title: document.title,
+    h1: document.querySelector('h1')?.textContent?.trim().slice(0, 40) || '',
+    overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth
+  }));
+  check('landing page loads without errors', landingErrors.length === 0, landingErrors.join(' | '));
+  check('landing links the live app from three places', landingFacts.demoLinks >= 3, `${landingFacts.demoLinks} links`);
+  check('landing has a real headline', landingFacts.h1.length > 10, landingFacts.h1);
+  check('landing does not overflow at 1440px', landingFacts.overflow <= 1, `${landingFacts.overflow}px`);
+
+  const landingControls = await measureControls(landing, '.masthead .btn, .band .btn');
+  const landingWeak = landingControls.filter(item => !(item.ratio >= 4.5));
+  check('landing buttons keep a readable label', landingControls.length > 0 && landingWeak.length === 0,
+    landingWeak.length ? landingWeak.map(item => `${item.label} ${item.ratio}:1`).join(', ') : 'no filled button found to measure');
+  await landing.screenshot({ path: path.join(DOCS, 'screenshot-landing.png'), fullPage: false });
+
+  // ---- screenshots
+  await page.click('.sidebar-link[data-view="Today"]');
+  await new Promise(resolve => setTimeout(resolve, 400));
+  await page.screenshot({ path: path.join(DOCS, 'screenshot.png'), fullPage: false });
+
+  const mobile = await browser.newPage();
+  await mobile.setViewport({ width: 390, height: 844, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const mobileErrors = [];
+  mobile.on('pageerror', error => mobileErrors.push(error.message));
+  await mobile.goto(base, { waitUntil: 'networkidle2' });
+  await new Promise(resolve => setTimeout(resolve, 700));
+  check('mobile viewport renders without errors', mobileErrors.length === 0, mobileErrors.join(' | '));
+  const overflow = await mobile.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  check('no horizontal overflow at 390px', overflow <= 1, `${overflow}px wider than the viewport`);
+  await mobile.screenshot({ path: path.join(DOCS, 'screenshot-mobile.png') });
+} finally {
+  await browser.close();
+  server.close();
+}
+
+process.stdout.write(`\n${passed} passed, ${failures.length} failed\n`);
+if (failures.length) {
+  failures.forEach(name => process.stdout.write(`  - ${name}\n`));
+  process.exit(1);
+}

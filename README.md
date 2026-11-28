@@ -1,0 +1,105 @@
+<!-- shot:start -->
+
+![TaskMeet — the decision ledger](docs/screenshot.png)
+
+<!-- shot:end -->
+
+<h1 align="center">TaskMeet</h1>
+
+<p align="center"><strong>Notes in. Decisions out.</strong><br>
+A private workspace where a meeting note becomes a numbered decision, and every decision keeps the follow-ups that hold it up.</p>
+
+<p align="center">
+  <a href="https://drsamonline.github.io/TaskMeet/"><strong>Landing page</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://drsamonline.github.io/TaskMeet/play/"><strong>Open the app</strong></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/drsamonline/TaskMeet/releases/latest">Release</a>
+  &nbsp;·&nbsp;
+  <a href="#run-it-locally">Run it locally</a>
+</p>
+
+<p align="center">
+  <img alt="version" src="https://img.shields.io/badge/version-1.0.0-176b55">
+  <img alt="no dependencies at runtime" src="https://img.shields.io/badge/runtime%20deps-0-176b55">
+  <img alt="network calls" src="https://img.shields.io/badge/network%20calls-0-176b55">
+  <img alt="tests" src="https://img.shields.io/badge/tests-25%20passing-176b55">
+  <img alt="licence" src="https://img.shields.io/badge/licence-PolyForm%20Noncommercial%201.0.0-176b55">
+</p>
+
+---
+
+## What it does
+
+Most note apps stop at capture. TaskMeet is built around what happens after: the decision that was made, the reason it was made, and the thing somebody promised to do about it.
+
+| | |
+|---|---|
+| **Capture** | Paste or type a meeting. It reads the sentences that decided something and the sentences that assigned work. |
+| **Decide** | Each decision gets an ID, a status (accepted / proposed / superseded), the alternatives you weighed, and a review date. It keeps a link to the note it came from. |
+| **Follow through** | Next steps attach to the decision that created them, so "what happened to that?" has an answer six weeks later. |
+| **Find it again** | A real inverted index over the vault: quoted phrases, prefixes, `type:task` filters, ranked results with the match highlighted. |
+| **Take it with you** | Vault backup as JSON, calendar export as `.ics`, and the whole app as a ZIP. |
+
+## Privacy, precisely
+
+- **No account.** There is nothing to sign in to, because there is no server.
+- **No telemetry.** No analytics, no error reporting, no beacons.
+- **No third-party requests.** Fonts, the compiled Tailwind stylesheet and JSZip are all in this repository. Open DevTools on the live app and watch the network tab stay empty after load.
+- **Your data lives in your browser.** The vault is `localStorage`; attachments are IndexedDB records on this device. Clearing site data deletes them, so export a backup.
+
+See [PRIVACY.md](PRIVACY.md) for the full statement.
+
+## Install it
+
+Open <https://drsamonline.github.io/TaskMeet/play/> and use your browser's *Install* option — or on iOS, Share → *Add to Home Screen*. The service worker caches the shell on the first visit, so every visit after that opens with no connection.
+
+## Run it locally
+
+```bash
+git clone https://github.com/drsamonline/TaskMeet.git
+cd TaskMeet
+npm run serve          # http://127.0.0.1:8080/play/
+```
+
+There is no build step to run the app: `docs/play/` is the whole thing. The only build is the stylesheet, and its output is committed:
+
+```bash
+npm install
+npm run build:css      # regenerate docs/play/css/tailwind.css after changing classes
+```
+
+## Test
+
+```bash
+npm test               # 25 checks, no dependencies: assets, offline cache, search, calendar
+npm run smoke          # 29 checks in a real browser (needs Chrome + puppeteer-core)
+```
+
+`npm test` is dependency-free and covers the two defects this repository shipped with: asset paths that only worked at a domain root, and CDN dependencies that broke the offline promise. `npm run smoke` loads the app at a **project subpath** (`/play/`), which is the condition the old paths failed on, then checks rendering, search ranking, the command palette, the service worker, filled-button contrast at 4.5:1, and mobile layout at 390 px. It dismisses the first-run tour the way a new user does before touching anything behind it.
+
+## Layout
+
+```
+docs/
+  index.html              landing page (hand-written, recorded in PAGES.json)
+  play/
+    index.html            the app
+    manifest.webmanifest  installable, standalone
+    sw.js                 precache + offline shell
+    css/                  fonts (self-hosted), tailwind (compiled), app skins
+    js/                   app, search index, calendar writer, pwa, theme art
+    js/vendor/jszip.min.js
+    fonts/                four woff2 files, latin subset
+    icons/                svg + 192/512/maskable png
+tests/test.mjs            integrity + behaviour, no dependencies
+scripts/smoke.mjs         browser smoke test
+scripts/serve.mjs         local static server
+build/                    tailwind config and input for `npm run build:css`
+```
+
+## Licence
+
+PolyForm Noncommercial 1.0.0 — free for personal use, commercial use needs a paid licence. See [LICENSE](LICENSE).
+
+Author: **Dr Sohil Momin** · <https://drsamonline.github.io>

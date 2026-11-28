@@ -1,0 +1,106 @@
+/*
+ * TaskMeet — service worker.
+ *
+ * Precaches the whole app on first load, so the second visit works with the
+ * network off (in-flight, on a train, on a hospital Wi-Fi captive portal).
+ * Strategy:
+ *   - same-origin GET: cache first, revalidate in the background (stale-while-revalidate)
+ *   - navigation: network first, fall back to the cached shell, so a deploy lands
+ *   - anything else (none today): straight to the network
+ * Bump CACHE when the asset list changes; old caches are deleted on activate.
+ */
+'use strict';
+
+const CACHE = 'taskmeet-v1';
+const SHELL = 'index.html';
+
+const ASSETS = [
+  './',
+  'index.html',
+  'manifest.webmanifest',
+  'icons/icon.svg',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+  'css/fonts.css',
+  'css/tailwind.css',
+  'css/theme.css',
+  'css/styles.css',
+  'css/theme-art.css',
+  'css/theme-world.css',
+  'css/theme-experiences.css',
+  'css/polish.css',
+  'css/responsive.css',
+  'fonts/DMSans-var.woff2',
+  'fonts/Manrope-var.woff2',
+  'fonts/DMMono-400.woff2',
+  'fonts/DMMono-500.woff2',
+  'js/app.js',
+  'js/microgpt.js',
+  'js/search-index.js',
+  'js/ics.js',
+  'js/pwa.js',
+  'js/theme-art.js',
+  'js/theme-experiences.js',
+  'js/vendor/jszip.min.js'
+];
+
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    // One missing file must not fail the whole install; the app still runs.
+    await Promise.allSettled(ASSETS.map(asset => cache.add(new Request(asset, { cache: 'reload' }))));
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key)));
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('message', event => {
+  if (event.data && event.data.type === 'skip-waiting') self.skipWaiting();
+});
+
+async function fromCacheThenNetwork(request) {
+  const cache = await caches.open(CACHE);
+  const hit = await cache.match(request, { ignoreSearch: true });
+  const network = fetch(request).then(response => {
+    if (response && response.ok) cache.put(request, response.clone()).catch(() => {});
+    return response;
+  }).catch(() => null);
+  if (hit) {
+    network.catch(() => {});
+    return hit;
+  }
+  const response = await network;
+  return response || new Response('Offline and not cached.', { status: 504, headers: { 'Content-Type': 'text/plain' } });
+}
+
+self.addEventListener('fetch', event => {
+  const { request } = event;
+  if (request.method !== 'GET') return;
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  if (request.mode === 'navigate') {
+    event.respondWith((async () => {
+      try {
+        const response = await fetch(request);
+        const cache = await caches.open(CACHE);
+        cache.put(SHELL, response.clone()).catch(() => {});
+        return response;
+      } catch (_) {
+        const cache = await caches.open(CACHE);
+        return (await cache.match(request, { ignoreSearch: true })) || (await cache.match(SHELL)) ||
+          new Response('TaskMeet is offline and the app shell is not cached yet. Reconnect once.', { status: 503, headers: { 'Content-Type': 'text/plain' } });
+      }
+    })());
+    return;
+  }
+
+  event.respondWith(fromCacheThenNetwork(request));
+});

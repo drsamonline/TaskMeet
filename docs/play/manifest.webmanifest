@@ -1,0 +1,27 @@
+{
+  "name": "TaskMeet — Notes to action",
+  "short_name": "TaskMeet",
+  "description": "Turn meeting notes into decisions and follow-ups. Private, offline, no account.",
+  "id": "/TaskMeet/play/",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "browser"],
+  "orientation": "any",
+  "background_color": "#f4f6f2",
+  "theme_color": "#176b55",
+  "categories": ["productivity", "business", "utilities"],
+  "lang": "en",
+  "dir": "ltr",
+  "icons": [
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Quick capture", "short_name": "Capture", "url": "./?action=capture", "description": "Save a thought to your inbox" },
+    { "name": "Decision ledger", "short_name": "Ledger", "url": "./?view=decisions", "description": "Open the decision ledger" },
+    { "name": "Search", "short_name": "Search", "url": "./?view=search", "description": "Search your vault" }
+  ]
+}

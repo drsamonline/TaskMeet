@@ -1,0 +1,22 @@
+/* Fonts are self-hosted in css/fonts.css — no request leaves the page. */
+
+:root {
+  --color-primary: #176b55;
+  --color-primary-contrast: #ffffff;
+  --color-bg: #f4f6f2;
+  --color-surface: #ffffff;
+  --color-text: #202923;
+  --color-muted: #77827a;
+  --color-line: #e5eae4;
+  --color-accent: #eaf3ed;
+  --color-amber: #b77a28;
+  /* Symbol faces are listed after the brand faces on purpose: the self-hosted
+     latin subset has no glyph for the interface marks this app uses (⌃ ✎ ⌘ ⚙).
+     Without a symbol fallback those render as empty boxes on a machine whose
+     default font is missing them. */
+  --font-heading: 'Manrope', 'Segoe UI Symbol', 'Apple Symbols', 'Noto Sans Symbols 2', ui-sans-serif, system-ui, sans-serif;
+  --font-body: 'DM Sans', 'Segoe UI Symbol', 'Apple Symbols', 'Noto Sans Symbols 2', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'DM Mono', ui-monospace, 'Segoe UI Symbol', monospace;
+  --radius: 16px;
+  --surface-shadow: 0 2px 5px rgba(27, 48, 35, .025), 0 12px 32px rgba(27, 48, 35, .035);
+}

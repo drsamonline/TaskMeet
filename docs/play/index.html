@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f6f7f4">
+  <meta name="description" content="TaskMeet keeps notes, decisions, and follow-ups connected in one private workspace.">
+  <title>TaskMeet — Notes to action</title>
+  <!-- Every path below is relative: the app runs from /TaskMeet/play/ on GitHub Pages,
+       from a folder opened over file://, and from any static host, without edits. -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/fonts.css?v=2">
+  <link rel="stylesheet" href="css/tailwind.css?v=2">
+  <link rel="stylesheet" href="css/theme.css?v=2">
+  <link rel="stylesheet" href="css/styles.css?v=2">
+  <link rel="stylesheet" href="css/theme-art.css?v=2">
+  <link rel="stylesheet" href="css/theme-world.css?v=2">
+  <link rel="stylesheet" href="css/theme-experiences.css?v=2">
+  <link rel="stylesheet" href="css/polish.css?v=2">
+  <link rel="stylesheet" href="css/responsive.css?v=2">
+  <script defer src="js/theme-art.js?v=2"></script>
+  <script defer src="js/theme-experiences.js?v=2"></script>
+  <script defer src="js/search-index.js?v=2"></script>
+  <script defer src="js/ics.js?v=2"></script>
+  <script defer src="js/pwa.js?v=2"></script>
+  <script defer src="js/microgpt.js?v=2"></script>
+  <script defer src="js/app.js?v=2"></script>
+</head>
+
+<body class="min-h-screen antialiased">
+  <a href="#main" class="skip-link">Skip to content</a>
+  <div class="min-h-screen flex">
+    <aside class="hidden lg:flex w-[248px] flex-col fixed inset-y-0 left-0 bg-[#fbfcfa] border-r border-[var(--color-line)] px-4 py-5 z-20">
+      <a href="./" class="flex items-center gap-2.5 px-2 mb-8 no-underline text-[var(--color-text)]"><span class="w-8 h-8 rounded-[10px] bg-[var(--color-primary)] text-white flex items-center justify-center" aria-hidden="true">✎</span><span class="font-heading font-extrabold text-[17px]">TaskMeet<span class="text-[#8ba497]">.</span></span></a>
+      <button id="captureBtn" class="w-full flex items-center justify-between px-3.5 py-3 rounded-xl bg-[var(--color-primary)] text-white shadow-sm hover:opacity-90 transition mb-7"><span class="text-[13px] font-semibold">＋ Quick capture</span><span class="text-[10px] font-mono">⌃ ⇧ SPACE</span></button>
+      <div class="px-3 mb-2 text-[10px] uppercase tracking-[1.25px] font-bold text-[#77827a]">Workspace</div>
+      <nav class="space-y-1" aria-label="Main navigation">
+        <button class="sidebar-link active w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-[13px]" data-view="Today">◷ Today<span class="ml-auto text-[10px]">⌘1</span></button>
+        <button class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-[13px]" data-view="Decisions">✓ Decision ledger<span class="ml-auto text-[10px]">18</span></button>
+        <button class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-[13px]" data-view="Inbox">▤ Inbox</button>
+        <button class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-[13px]" data-view="Story">✳ Story</button>
+        <button class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-[13px]" data-view="Search">⌕ Search<span class="ml-auto text-[10px]">⌃ K</span></button>
+      </nav>
+      <div class="px-3 mt-8 mb-2 text-[10px] uppercase tracking-[1.25px] font-bold text-[#77827a]">Your vault</div>
+      <nav class="space-y-1" aria-label="Your vault">
+        <button class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-[13px]" data-view="Projects">Projects</button>
+        <button class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-[13px]" data-view="People">People</button>
+        <button class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-[13px]" data-view="Procedures">Procedures</button>
+      </nav>
+      <div class="mt-auto">
+        <div class="mx-1 mb-3 rounded-xl border border-[#e8ede8] bg-[#f6f8f5] p-3.5">
+          <div class="text-[11px] font-semibold">● Private by design</div>
+          <p class="text-[11px] leading-[1.55] mt-2 mb-0">Your vault lives on this device. No account, no cloud, no telemetry.</p>
+        </div>
+        <button id="settingsBtn" class="sidebar-link w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left text-[13px]" data-view="Settings">⚙ Settings</button>
+        <div class="border-t border-[var(--color-line)] mt-3 pt-3 px-2 flex items-center gap-2.5">
+          <div data-profile-initials class="w-8 h-8 rounded-full bg-[#e7ebe6] flex items-center justify-center text-[11px] font-bold">AL</div>
+          <div>
+            <div data-profile-name class="text-[12px] font-semibold">Alex Lee</div>
+            <div class="text-[10px]">Personal vault</div>
+          </div><button class="ml-auto" aria-label="Account options">•••</button>
+        </div>
+      </div>
+    </aside>
+    <main id="main" class="lg:ml-[248px] flex-1 min-w-0">
+      <header class="h-[62px] border-b border-[var(--color-line)] bg-[#f9faf8]/90 backdrop-blur flex items-center justify-between px-5 sm:px-8 sticky top-0 z-10">
+        <div class="flex items-center gap-2 text-[12px]"><span class="lg:hidden font-heading font-extrabold text-[16px] mr-2">TaskMeet.</span><span class="hidden sm:inline">Personal vault</span><span class="hidden sm:inline">/</span><span id="crumb">Today</span></div>
+        <div class="flex items-center gap-2 sm:gap-3">
+          <button id="searchBtn" class="hidden sm:flex items-center gap-2 h-8 w-[190px] px-2.5 rounded-lg bg-white border text-left text-[11px]" aria-label="Search your vault">⌕ Search your vault <span class="ml-auto">⌃K</span></button>
+          <button id="commandBtn" class="w-8 h-8 rounded-lg" title="Quick actions" aria-label="Open quick actions">☷</button>
+          <button id="notificationBtn" class="relative w-8 h-8 rounded-lg" title="Notifications and reminders" aria-label="Notifications and reminders">♧<span id="notificationCount" class="hidden"></span></button>
+          <button id="verifyBtn" class="w-8 h-8 rounded-lg" title="Review stale notes" aria-label="Review stale notes">◎</button>
+          <button id="headerCapture" class="sm:hidden w-8 h-8 rounded-lg bg-[var(--color-primary)] text-white" aria-label="Quick capture">＋</button>
+        </div>
+      </header>
+      <div id="workspace" class="max-w-[1180px] mx-auto px-5 sm:px-8 pt-8 pb-16">
+        <section id="todayView" class="fade-in">
+          <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-7">
+            <div>
+              <div class="text-[11px] uppercase tracking-[1.3px] font-bold mb-2">Wednesday, March 11, 2026</div>
+              <h1 class="font-heading text-[29px] sm:text-[34px] leading-tight tracking-[-1.5px] font-bold m-0">Good morning, Alex<span>.</span></h1>
+              <p class="text-[13px] mt-2 mb-0">A clear head starts with knowing what’s settled.</p>
+            </div>
+            <button id="planBtn" class="self-start sm:self-auto flex items-center gap-2 rounded-lg border bg-white px-3 py-2 text-[11px] font-semibold">▣ Plan my day <span class="text-[9px] ml-1">⌃⇧M</span></button>
+          </div>
+          <div class="grid grid-cols-2 xl:grid-cols-4 gap-3 mb-7">
+            <div class="rounded-[13px] border bg-white p-4">
+              <div class="flex items-center justify-between"><span class="text-[10px] uppercase tracking-[.9px] font-bold">Decisions</span><span>✓</span></div>
+              <div class="mt-2 font-heading font-bold text-[23px]">18</div>
+              <div class="text-[10px] mt-0.5">2 this week · all accounted for</div>
+            </div>
+            <div class="rounded-[13px] border bg-white p-4">
+              <div class="flex items-center justify-between"><span class="text-[10px] uppercase tracking-[.9px] font-bold">Open threads</span><span>◷</span></div>
+              <div class="mt-2 font-heading font-bold text-[23px]">6</div>
+              <div class="text-[10px] mt-0.5">3 tasks · 2 proposed · 1 waiting</div>
+            </div>
+            <div class="rounded-[13px] border bg-white p-4">
+              <div class="flex items-center justify-between"><span class="text-[10px] uppercase tracking-[.9px] font-bold">Needs a look</span><span>△</span></div>
+              <div class="mt-2 font-heading font-bold text-[23px]">2</div>
+              <div class="text-[10px] mt-0.5">Notes ready to re-verify</div>
+            </div>
+            <div class="rounded-[13px] border bg-white p-4">
+              <div class="flex items-center justify-between"><span class="text-[10px] uppercase tracking-[.9px] font-bold">Vault status</span><span>◈</span></div>
+              <div class="mt-2 font-heading font-bold text-[18px]">On this device</div>
+              <div class="text-[10px] mt-1">Synced to your local vault</div>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 xl:grid-cols-[minmax(0,1.65fr)_minmax(270px,.85fr)] gap-5 items-start">
+            <div class="space-y-5">
+              <section class="rounded-[15px] bg-white border overflow-hidden">
+                <div class="px-5 py-4 flex items-center justify-between border-b">
+                  <div>
+                    <h2 class="font-heading text-[15px] font-bold m-0">Today’s threads</h2>
+                    <p class="text-[11px] mt-1 mb-0">Your open next steps, connected to where they came from.</p>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-3"><button id="meetingCapture" class="text-[11px] font-semibold">Process meeting</button><button id="addTask" class="text-[11px] font-semibold">＋ Add task</button></div>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5 px-5 pt-3" role="group" aria-label="Filter tasks"><span class="mr-1 text-[10px]">Show</span><button type="button" class="task-filter rounded-full px-2.5 py-1 text-[10px] font-semibold" data-task-filter="all" aria-pressed="false">All</button><button type="button" class="task-filter rounded-full px-2.5 py-1 text-[10px] font-semibold" data-task-filter="open" aria-pressed="true">Open</button><button type="button" class="task-filter rounded-full px-2.5 py-1 text-[10px] font-semibold" data-task-filter="done" aria-pressed="false">Done</button><span id="taskCount" class="ml-auto text-[10px]" aria-live="polite"></span></div>
+                <div id="taskList" class="px-5" aria-live="polite"></div>
+              </section>
+              <section class="rounded-[15px] bg-white border overflow-hidden">
+                <div class="px-5 py-4 flex items-center justify-between border-b">
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <h2 class="font-heading text-[15px] font-bold m-0">Recent decisions</h2><span class="text-[9px] px-1.5 py-1 rounded">THE LEDGER</span>
+                    </div>
+                    <p class="text-[11px] mt-1 mb-0">The calls you’ve made, with the why attached.</p>
+                  </div><button class="text-[11px] font-semibold" data-goto="Decisions">View ledger →</button>
+                </div>
+                <div id="decisionList">
+                  <article class="decision-row px-5 py-4 border-b cursor-pointer" data-title="Use Okta for SSO" data-id="DR-0018">
+                    <div class="flex gap-3">
+                      <div class="mt-0.5 w-[30px] h-[30px] rounded-lg flex items-center justify-center">✓</div>
+                      <div class="min-w-0 flex-1">
+                        <div class="flex items-center flex-wrap gap-x-2 gap-y-1"><span class="font-mono text-[10px]">DR-0018</span>
+                          <h3 class="m-0 text-[13px] font-semibold">Use Okta for SSO</h3><span class="text-[9px] px-1.5 py-[3px] rounded-full">Accepted</span>
+                        </div>
+                        <p class="text-[11px] mt-1.5 mb-0">Standardize on Okta for the customer dashboard. Meets the security review and gives us room to scale.</p>
+                        <div class="flex flex-wrap gap-x-3 mt-2 text-[9px]"><span>Mar 10, 2026</span><span>Alex Lee</span><span>From Product sync</span></div>
+                      </div>
+                    </div>
+                  </article>
+                  <article class="decision-row px-5 py-4 border-b cursor-pointer" data-title="Keep the weekly release cadence" data-id="DR-0017">
+                    <div class="flex gap-3">
+                      <div class="mt-0.5 w-[30px] h-[30px] rounded-lg flex items-center justify-center">✓</div>
+                      <div class="min-w-0 flex-1">
+                        <div class="flex items-center flex-wrap gap-x-2 gap-y-1"><span class="font-mono text-[10px]">DR-0017</span>
+                          <h3 class="m-0 text-[13px] font-semibold">Keep the weekly release cadence</h3><span class="text-[9px] px-1.5 py-[3px] rounded-full">Accepted</span>
+                        </div>
+                        <p class="text-[11px] mt-1.5 mb-0">Ship smaller changes every Thursday; reserve Friday for feedback and fixes.</p>
+                        <div class="flex flex-wrap gap-x-3 mt-2 text-[9px]"><span>Mar 6, 2026</span><span>Alex Lee</span><span>From Team retro</span></div>
+                      </div>
+                    </div>
+                  </article>
+                  <article class="decision-row px-5 py-4 cursor-pointer" data-title="Move onboarding to a guided checklist" data-id="DR-0016">
+                    <div class="flex gap-3">
+                      <div class="mt-0.5 w-[30px] h-[30px] rounded-lg flex items-center justify-center">◷</div>
+                      <div class="min-w-0 flex-1">
+                        <div class="flex items-center flex-wrap gap-x-2 gap-y-1"><span class="font-mono text-[10px]">DR-0016</span>
+                          <h3 class="m-0 text-[13px] font-semibold">Move onboarding to a guided checklist</h3><span class="text-[9px] px-1.5 py-[3px] rounded-full">Proposed</span>
+                        </div>
+                        <p class="text-[11px] mt-1.5 mb-0">Pilot a lighter first-run checklist with five new accounts, then review completion.</p>
+                        <div class="flex flex-wrap gap-x-3 mt-2 text-[9px]"><span>Mar 5, 2026</span><span>Needs a decision</span></div>
+                      </div>
+                    </div>
+                  </article>
+                </div>
+              </section>
+            </div>
+            <aside class="space-y-4">
+              <section class="rounded-[15px] border p-5 grain">
+                <div class="flex items-start justify-between">
+                  <div class="w-8 h-8 rounded-[10px] bg-white/75 flex items-center justify-center">◎</div><span class="text-[9px] uppercase tracking-[1px] font-bold">Your day</span>
+                </div>
+                <h2 class="font-heading text-[17px] leading-snug font-bold mt-4 mb-1">Make room for the important work.</h2>
+                <p class="text-[11px] leading-relaxed mt-2 mb-4">What’s the one thing you want to move forward today?</p><textarea id="planInput" rows="2" placeholder="Write a sentence, or leave it blank…" class="w-full resize-none rounded-lg border px-3 py-2.5 text-[11px] outline-none"></textarea><button id="savePlan" class="w-full mt-2 rounded-lg text-white py-2.5 text-[11px] font-semibold">Set my intention →</button>
+              </section>
+              <section id="staleCard" class="rounded-[15px] bg-white border p-5">
+                <div class="flex items-center justify-between">
+                  <h2 class="font-heading text-[13px] font-bold m-0">Ready to re-verify</h2><span class="text-[9px] px-1.5 py-1 rounded">2 notes</span>
+                </div>
+                <p class="text-[10px] leading-relaxed mt-3 mb-3">A quick check keeps your reference notes trustworthy. Nothing changes unless you say so.</p>
+                <div class="rounded-lg border p-3 mb-2">
+                  <div class="text-[11px] font-semibold">SSO rollout checklist</div>
+                  <div class="text-[9px] mt-1">Reference · last verified 13 months ago</div>
+                </div>
+                <div class="rounded-lg border p-3">
+                  <div class="text-[11px] font-semibold">Customer handoff process</div>
+                  <div class="text-[9px] mt-1">Procedure · last verified 7 months ago</div>
+                </div><button id="reviewNotes" class="w-full mt-3 text-[10px] font-semibold text-left">Review notes →</button>
+              </section>
+              <section class="rounded-[15px] bg-white border p-5">
+                <div class="flex items-center justify-between gap-3 mb-1">
+                  <h2 class="font-heading text-[13px] font-bold m-0">Decision Radar</h2><span id="radarCount" class="text-[9px] uppercase font-bold">Local scan</span>
+                </div>
+                <p class="text-[10px] leading-relaxed mt-2 mb-3">Close the gap between what you decided and what happens next.</p>
+                <div id="decisionRadarRows" class="space-y-2"></div>
+              </section>
+              <section class="rounded-[15px] border p-5">
+                <div class="flex items-center justify-between gap-3">
+                  <div>
+                    <div class="text-[9px] uppercase tracking-[1px] font-bold">Your vault, in a nutshell</div>
+                    <h2 class="font-heading text-[14px] font-bold mt-1 mb-0">A story made of moments</h2>
+                  </div><button id="storyBtn" class="rounded-lg bg-white border px-3 py-2 text-[10px] font-semibold">View story →</button>
+                </div>
+                <p class="text-[10px] leading-relaxed mt-2 mb-3">Your story takes shape automatically from your notes, decisions, and next steps. Attach photos and documents anywhere.</p>
+                <div class="flex items-center justify-between gap-2 border-t pt-3">
+                  <div id="storyPreview" class="flex items-center gap-1.5" aria-hidden="true"></div><span id="storyPreviewCount" class="text-[9px]">0 keepsakes</span>
+                </div>
+              </section>
+              <section class="rounded-[15px] bg-white border p-5">
+                <div class="flex items-center justify-between mb-3">
+                  <h2 class="font-heading text-[13px] font-bold m-0">A decision, connected</h2><span class="text-[9px] uppercase font-bold">Live from your vault</span>
+                </div>
+                <div id="decisionConnection" class="space-y-3" aria-live="polite"></div>
+              </section>
+            </aside>
+          </div>
+        </section>
+        <section id="alternateView" class="hidden fade-in"></section>
+      </div>
+      <nav class="mobile-dock lg:hidden" aria-label="Quick navigation"><button class="sidebar-link active" data-view="Today" aria-label="Today"><span>◷</span><small>Today</small></button><button class="sidebar-link" data-view="Decisions" aria-label="Decisions"><span>✓</span><small>Ledger</small></button><button class="sidebar-link" data-view="Inbox" aria-label="Inbox"><span>▤</span><small>Inbox</small></button><button class="sidebar-link" data-view="Story" aria-label="Story"><span>✳</span><small>Story</small></button><button class="sidebar-link" data-view="Search" aria-label="Search"><span>⌕</span><small>Search</small></button><button class="sidebar-link" data-view="Settings" aria-label="Settings"><span>⚙</span><small>Settings</small></button></nav>
+      <footer class="max-w-[1260px] mx-auto px-5 sm:px-8 pb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[10px]"><span>TaskMeet · Your notes stay yours.</span><span>Created by <a href="https://drsamonline.github.io" target="_blank" rel="noopener noreferrer" class="underline">Dr. Sohil Momin</a></span><span class="hidden sm:block">Offline by default · Markdown on disk · <span id="buildStamp" class="font-mono">v1.0.0</span></span></footer>
+    </main>
+  </div>
+  <div id="modal" class="hidden fixed inset-0 z-50 modal-backdrop items-center justify-center p-4">
+    <div id="modalPanel" class="w-full max-w-[520px] bg-white rounded-2xl shadow-2xl border overflow-hidden"></div>
+  </div>
+  <div id="toast" role="status" aria-live="polite" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[60] hidden rounded-xl px-4 py-3 shadow-xl text-[12px]"></div>
+</body>
+
+</html>

@@ -1,0 +1,56 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: unit and integrity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      # tests/test.mjs has no dependencies on purpose: it runs before any install,
+      # so a broken lockfile can never hide a broken app.
+      - name: Tests
+        run: node tests/test.mjs
+
+      - name: Stylesheet is not stale
+        run: |
+          npm install --no-audit --no-fund --silent tailwindcss@3.4.17
+          npx tailwindcss -c build/tailwind.config.js -i build/in.css -o /tmp/tailwind.css --minify
+          if ! diff -q /tmp/tailwind.css docs/play/css/tailwind.css >/dev/null; then
+            echo "::error::docs/play/css/tailwind.css is out of date. Run 'npm run build:css' and commit the result."
+            diff -u docs/play/css/tailwind.css /tmp/tailwind.css | head -60
+            exit 1
+          fi
+
+  smoke:
+    name: browser
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install the browser driver
+        run: npm install --no-audit --no-fund --silent puppeteer-core@23
+      - name: Smoke test
+        env:
+          PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome
+        run: node scripts/smoke.mjs
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: docs/screenshot*.png
+          if-no-files-found: ignore
