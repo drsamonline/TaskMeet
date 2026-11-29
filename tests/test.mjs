@@ -14,6 +14,7 @@
  * The integrity half is the half that would have caught the two shipped defects:
  * `/styles.css` (404 on a project page) and the Tailwind/JSZip/font CDNs.
  */
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -657,6 +658,27 @@ test('a vault summary counts what a restore would replace', () => {
   });
   assertEqual(summary, { decisions: 1, notes: 2, tasks: 1, reminders: 0, attachments: 3 }, 'counts');
   assertEqual(Format.summarise(null), { decisions: 0, notes: 0, tasks: 0, reminders: 0, attachments: 0 }, 'null vault');
+});
+
+/* A committed symlink is not part of the app. `node_modules` was tracked as a link
+   to /scratch/work/build/node_modules, and GitHub Pages' Jekyll died on it with
+   "No such file or directory @ rb_check_realpath_internal -
+   /github/workspace/node_modules" on every release build (run 46227886144,
+   2026-11-29). .gitignore said "node_modules/", which matches a DIRECTORY and not a
+   symlink, so the link was committed and nothing objected. This is the thing that
+   objects. */
+test('no tracked file is a symlink', () => {
+  let listing;
+  try {
+    listing = execFileSync('git', ['ls-files', '-s'], { cwd: ROOT, encoding: 'utf8' });
+  } catch (error) {
+    process.stdout.write('       (skipped: git is not available here)\n');
+    return;
+  }
+  const links = listing.split('\n').filter(Boolean)
+    .filter(line => line.startsWith('120000 '))
+    .map(line => line.split('\t')[1]);
+  assertEqual(links, [], 'tracked symlinks');
 });
 
 /* ------------------------------------------------------------------ */
