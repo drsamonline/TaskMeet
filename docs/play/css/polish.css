@@ -810,6 +810,18 @@ body[data-mood] #modalPanel [class*="text-[#a1"] {
   color: color-mix(in srgb, var(--color-muted) 55%, var(--color-text)) !important;
 }
 
+/* Decorative art is contained, and arrives after first paint. */
+#themeWorld .experience-art,
+#themeWorld .world-art {
+  contain: paint;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
+
+body:not(.art-ready) #themeWorld .experience-art {
+  opacity: 0;
+}
+
 /* A search hit opens at the sentence that matched. */
 mark.search-flash {
   background: color-mix(in srgb, var(--color-warn) 30%, transparent);

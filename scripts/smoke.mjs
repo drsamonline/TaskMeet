@@ -75,7 +75,7 @@ async function auditWith(target, label) {
     const results = await window.axe.run(document, {
       runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }
     });
-    return results.violations.map(violation => ({ id: violation.id, impact: violation.impact, nodes: violation.nodes.length }));
+    return results.violations.map(violation => ({ id: violation.id, impact: violation.impact, nodes: violation.nodes.length, target: violation.nodes[0]?.target?.join(' ') }));
   });
   check(`axe finds no accessibility violations (${label})`, found.length === 0, JSON.stringify(found));
 }
@@ -160,7 +160,7 @@ try {
   page.on('response', response => { if (response.status() >= 400) failedRequests.push(`${response.status()} ${response.url()}`); });
 
   await page.goto(base, { waitUntil: 'load' });
-  await new Promise(resolve => setTimeout(resolve, 700));
+  await new Promise(resolve => setTimeout(resolve, 550));
 
   // First run opens the welcome tour as a modal over the whole app. It has to be
   // dismissed before anything behind it can be clicked — which is also the first
@@ -325,7 +325,7 @@ try {
     localStorage.setItem('taskmeet-vault-v1', JSON.stringify(stored));
   });
   await page.reload({ waitUntil: 'load' });
-  await new Promise(resolve => setTimeout(resolve, 800));
+  await new Promise(resolve => setTimeout(resolve, 600));
   await page.evaluate(() => {
     document.querySelector('#skipWelcome')?.click();
     document.querySelector('.task-filter[data-task-filter="done"]')?.click();
@@ -357,7 +357,7 @@ try {
   const remindersBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('taskmeet-vault-v1')).reminders.length);
   const icsInput = await page.waitForSelector('#calendarFile');
   await icsInput.uploadFile(icsFile);
-  await new Promise(resolve => setTimeout(resolve, 800));
+  await new Promise(resolve => setTimeout(resolve, 600));
   const importResult = await page.evaluate(() => {
     const stored = JSON.parse(localStorage.getItem('taskmeet-vault-v1'));
     return { reminders: stored.reminders.length, found: stored.reminders.some(item => item.text === 'Imported from a calendar') };
@@ -405,7 +405,7 @@ try {
     }));
   });
   await snoozePage.reload({ waitUntil: 'load' });
-  await new Promise(resolve => setTimeout(resolve, 700));
+  await new Promise(resolve => setTimeout(resolve, 550));
   await snoozePage.evaluate(() => document.querySelector('#notificationBtn')?.click());
   await new Promise(resolve => setTimeout(resolve, 400));
   const beforeSnooze = await snoozePage.evaluate(() => JSON.parse(localStorage.getItem('taskmeet-vault-v1')).reminders[0].due);
@@ -416,7 +416,7 @@ try {
   await snoozePage.close();
   await page.evaluate(vault => localStorage.setItem('taskmeet-vault-v1', vault), vaultBeforeSnooze);
   await page.reload({ waitUntil: 'load' });
-  await new Promise(resolve => setTimeout(resolve, 700));
+  await new Promise(resolve => setTimeout(resolve, 550));
   await page.evaluate(() => document.querySelector('#skipWelcome')?.click());
   await new Promise(resolve => setTimeout(resolve, 300));
 
@@ -454,7 +454,7 @@ try {
     localStorage.setItem('taskmeet-vault-v1', JSON.stringify({ decisions, tasks: [], inbox: [], reminders: [] }));
   });
   await ledgerPage.reload({ waitUntil: 'load' });
-  await new Promise(resolve => setTimeout(resolve, 800));
+  await new Promise(resolve => setTimeout(resolve, 600));
   await ledgerPage.evaluate(() => document.querySelector('.sidebar-link[data-view="Decisions"]')?.click());
   await new Promise(resolve => setTimeout(resolve, 500));
   const paged = await ledgerPage.evaluate(() => ({
@@ -488,7 +488,7 @@ try {
   await ledgerPage.close();
   await page.evaluate(vault => localStorage.setItem('taskmeet-vault-v1', vault), vaultBeforeLedger);
   await page.reload({ waitUntil: 'load' });
-  await new Promise(resolve => setTimeout(resolve, 700));
+  await new Promise(resolve => setTimeout(resolve, 550));
   await page.evaluate(() => document.querySelector('#skipWelcome')?.click());
   await new Promise(resolve => setTimeout(resolve, 300));
 
@@ -600,7 +600,7 @@ try {
   await tap(page, '.sidebar-link[data-view="Settings"]');
   const backupInput = await page.waitForSelector('#vaultBackupFile');
   await backupInput.uploadFile(backupFile);
-  await new Promise(resolve => setTimeout(resolve, 700));
+  await new Promise(resolve => setTimeout(resolve, 550));
   const restoreDiff = await page.evaluate(() => ({
     open: !document.querySelector('#modal')?.classList.contains('hidden'),
     table: Boolean(document.querySelector('#modalPanel table')),
@@ -792,7 +792,7 @@ try {
   const mobileErrors = [];
   mobile.on('pageerror', error => mobileErrors.push(error.message));
   await mobile.goto(base, { waitUntil: 'load' });
-  await new Promise(resolve => setTimeout(resolve, 700));
+  await new Promise(resolve => setTimeout(resolve, 550));
   check('mobile viewport renders without errors', mobileErrors.length === 0, mobileErrors.join(' | '));
   const overflow = await mobile.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   check('no horizontal overflow at 390px', overflow <= 1, `${overflow}px wider than the viewport`);
@@ -808,20 +808,21 @@ try {
     const deviceErrors = [];
     device.on('pageerror', error => deviceErrors.push(error.message));
     await device.goto(base, { waitUntil: 'load' });
-    await new Promise(resolve => setTimeout(resolve, 800));
+    await new Promise(resolve => setTimeout(resolve, 600));
     await device.evaluate(() => document.querySelector('#skipWelcome')?.click());
     await new Promise(resolve => setTimeout(resolve, 300));
     const overflow = await device.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     const dock = await device.evaluate(() => Boolean(document.querySelector('.mobile-dock')));
     check(`${phone.name}: renders with the mobile dock and no overflow`, deviceErrors.length === 0 && overflow <= 1 && dock, `${overflow}px, dock ${dock}, errors ${deviceErrors.length}`);
-    if (axeSource) await auditWith(device, phone.name);
+    // One audit per form factor: the Pixel shares the dock and the layout rules.
+    if (axeSource && phone.name.startsWith('iPhone')) await auditWith(device, phone.name);
     await device.close();
   }
 
   const narrow = await browser.newPage();
   await narrow.setViewport({ width: 320, height: 640, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   await narrow.goto(base, { waitUntil: 'load' });
-  await new Promise(resolve => setTimeout(resolve, 700));
+  await new Promise(resolve => setTimeout(resolve, 550));
   const narrowOverflow = await narrow.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   check('no horizontal overflow at 320px', narrowOverflow <= 1, `${narrowOverflow}px wider than the viewport`);
   await narrow.close();

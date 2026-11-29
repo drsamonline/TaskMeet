@@ -1,5 +1,51 @@
 # Changelog
 
+## 1.11.0 — 29 November 2026
+
+Eleventh batch: the waiting-on board, an editable review checklist, Lighthouse and
+coverage gates in CI — and three accessibility defects that the new gates caught.
+
+### Added
+
+- **A waiting-on board** on Today: open follow-ups grouped by who or what they wait
+  for, largest group first, completed ones excluded, each row a link to the task.
+- **The meeting review is an editable checklist**: every extracted action has an
+  owner and a due date you can correct before it becomes a task, plus *Select all*
+  and *None*.
+- **Lighthouse in CI** (`npm run lighthouse`, `scripts/lighthouse.mjs`). It serves
+  `docs/` compressed the way Pages does and gates accessibility, best practices and
+  SEO at 95 / 90 / 90.
+- **A coverage floor in CI**: `npm run test:coverage` requires 90% lines, 85%
+  functions, 70% branches. This needed a real change — the unit tests compiled the
+  modules as strings in a `vm`, which no coverage tool can see, so they are imported
+  as modules now. Measured: 94.4% statements, 94.4% lines, 89.2% functions, 74.1%
+  branches.
+- **`npm run smoke:extra`**: the two slowest browser checks moved into their own
+  script, because the combined suite exceeded the 300-second ceiling and a suite that
+  cannot finish cannot be trusted.
+
+### Fixed
+
+- **Three accessible-name mismatches** (`label-content-name-mismatch`), all found by
+  the new mobile audit: the sidebar's Decisions link read "Decisions" while showing
+  "Ledger", the search field read "Search your vault" while showing a shortcut glyph,
+  and the notification bell read "Notifications and reminders" while showing a
+  symbol. The name now comes from the content everywhere, or the visible label is
+  part of it.
+- **Performance is reported, not gated.** The same tree scored 29–45 across runs here,
+  with long-task totals swinging 3.3 s–5.0 s, so a performance floor would test the
+  machine rather than the app. The number is printed on every run and recorded as a
+  follow-up to profile on real hardware. The decorative theme art was moved off the
+  critical path (`requestIdleCallback`, `contain: paint`) as a real improvement, not
+  a verified one.
+
+### Verified
+
+- `node tests/test.mjs` — 90 checks.
+- `node scripts/smoke.mjs` — 75 checks.
+- `node scripts/smoke-extra.mjs` — 3 checks.
+- `npm run lighthouse` — accessibility 95–98, best practices 96–100, SEO 100.
+
 ## 1.10.0 — 29 November 2026
 
 Tenth batch: the small things a daily user notices — recent searches, opening at

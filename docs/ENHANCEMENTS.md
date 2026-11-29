@@ -52,7 +52,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | D4 | Paste-from-clipboard button on the capture modal | Every capture started with a manual select-all | S | Low | P1 | done |
 | D5 | Audio memo capture with on-device transcription | Voice notes are how half of a meeting actually gets recorded — but this needs a model and a licence decision | L | High | P3 | open |
 | D6 | Meeting templates in the capture sheet | Templates existed; nobody found them | S | Low | P2 | done |
-| D7 | Split a long note into decisions + actions in one pass with a review checklist | The review modal shows a flat list today | M | Med | P2 | open |
+| D7 | Split a note into decisions and actions with an editable checklist (owner + due per item, select all/none) | The meeting flow lacked per-item correction before the task existed | M | Med | P2 | done |
 
 ## E. Decision ledger
 
@@ -74,7 +74,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | F3 | Reorder follow-ups: drag, or ↑ / ↓ for the keyboard, with undo | Order was insertion order | M | Med | P2 | done |
 | F4 | Recurring tasks (weekly review, monthly check-in) | The app's own cadence is weekly and nothing repeated | M | Med | P2 | done |
 | F5 | Completed-task archive grouped by month with the completion date | Done tasks vanished from view | S | Low | P2 | done |
-| F6 | Waiting-on board (group by person) | `waitingOn` is captured but never grouped | M | Med | P3 | open |
+| F6 | Waiting-on board: open follow-ups grouped by person or team | `waitingOn` was captured but never grouped | S | Low | P3 | done |
 
 ## G. Reminders and calendar
 
@@ -118,7 +118,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | J2 | Debounce search input (150 ms) | Every keystroke rebuilt the result list | S | Low | P1 | done |
 | J3 | Budget check: initial payload < 300 KB | Today ~250 KB of assets; nothing guards it | S | Low | P2 | open |
 | J4 | Ship only the active theme's CSS | Measured and declined: 154 KB raw / 32 KB gzipped in total; splitting saves about a third of the gzipped bytes and makes offline theme switching worse, since the worker would precache all fifteen | M | Med | P3 | declined |
-| J5 | Lighthouse run in CI (performance + a11y + best practices) | No page-quality signal today | M | Med | P2 | open |
+| J5 | Lighthouse in CI, gating a11y ≥ 95 / best practices ≥ 90 / SEO ≥ 90, reporting performance | Nothing measured the shipped page; performance is reported because the same tree scored 29–45 here with long-task totals swinging 3.3–5.0 s | M | Med | P2 | done |
 
 ## K. Design and theming
 
@@ -150,7 +150,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | M1 | Unit tests for `app.js` pure helpers (ID allocation, reminder scheduling, filters) | The helpers moved to `js/format.js` and are covered; reminder scheduling and filters are still untested | M | Med | P1 | done |
 | M2 | Test the vault migration path (`daydoc-preview-v2` → `taskmeet-vault-v1`) | Migration was untested and touched user data; logic moved to `js/vault.js` and covered | S | Low | P1 | done |
 | M3 | Visual baseline: `npm run screenshots:check` compares a DOM digest per view | Screenshots were one-shot artefacts. A PNG hash was unstable, so the baseline is the rendered structure with digits normalised | M | Med | P3 | done |
-| M4 | Coverage report and a floor | No coverage number exists | S | Low | P2 | open |
+| M4 | Coverage floor: 90% lines, 85% functions, 70% branches | There was no gate, and the vm harness hid the modules from any coverage tool; they are imported as modules now (94.4% lines) | S | Low | P2 | done |
 | M5 | Run the smoke suite on a real mobile emulation profile (Pixel + iPhone) | Only Chromium desktop and one 390 px viewport were covered | S | Low | P2 | done |
 | M6 | Keep the browser job from hanging: per-call timeouts on every evaluate | Two CI rounds were lost to a protocol timeout. Now a watchdog names the last completed step | S | Low | P1 | done |
 
@@ -197,6 +197,6 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | Blocked on a human | 3 (I8 screen reader, O1 Pages, O2 repo metadata) |
 | Cancelled | 1 (O3 second host — GitHub Pages only) |
 | Declined with evidence | 1 (J4 theme CSS split — measured at 32 KB gzipped total) |
-| Done | 61 (A0, A1, A2, A3, A4, A7, B6, C1, C2, C3, C5, C6, D1, D2, D3, D4, D6, E1, E2, E3, E4, E5, E6, F1, F3, F4, F5, G1, G2, G3, G4, H2, H3, H4, I1, I2, I3, I4, I5, I6, I7, J1, J2, K2, K8, L2, L3, M1, M2, M3, M5, M6, N1, N2, N3, N5, N6, O5, O6) |
+| Done | 65 (A0, A1, A2, A3, A4, A7, B6, C1, C2, C3, C5, C6, D1, D2, D3, D4, D6, D7, E1, E2, E3, E4, E5, E6, F1, F3, F4, F5, F6, G1, G2, G3, G4, H2, H3, H4, I1, I2, I3, I4, I5, I6, I7, J1, J2, J5, K2, K8, L2, L3, M1, M2, M3, M4, M5, M6, N1, N2, N3, N5, N6, O5, O6) |
 
 Counted from this file, not estimated: every row whose first cell matches `[A-P]<n>`. Re-run the count after editing.

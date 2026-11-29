@@ -126,6 +126,7 @@
     searchIndex = null; // the vault changed; rebuilt lazily on the next query
     renderStats();
     renderDecisionList();
+    renderWaitingBoard();
     try {
       state.schemaVersion = window.TaskMeetVault?.SCHEMA || 2;
       const payload = JSON.stringify(state);
@@ -643,10 +644,12 @@
       const decisionCards = candidates.map((text, index) => `<div class="rounded-xl border border-[var(--color-line)] p-3 mb-2"><div class="text-[9px] uppercase tracking-wider on-accent-soft mb-2">Candidate ${index + 1} · Proposed</div><input class="meeting-decision w-full rounded-lg border border-[var(--color-line)] px-3 py-2 text-[12px]" data-index="${index}" value="${escapeHTML(text)}"><label class="mt-2 flex items-center gap-2 text-[10px] on-accent-soft">Confidence<select class="meeting-confidence rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-[10px]" data-index="${index}"><option value="Tentative" selected>Tentative — needs a check</option><option value="Confirmed">Confirmed — decided in the room</option></select></label><div class="flex justify-end gap-2 mt-2"><button class="reject-candidate rounded-lg border border-[var(--color-line)] px-3 py-1.5 text-[10px] on-accent-soft" data-index="${index}">Ignore</button><button class="approve-candidate rounded-lg bg-[var(--color-primary)] px-3 py-1.5 text-[10px] font-semibold text-[var(--color-primary-contrast)]" data-index="${index}">Add as proposal</button></div></div>`).join('');
       const actionRows = actions.map((text, index) => {
         const parsed = window.TaskMeetActionParse ? window.TaskMeetActionParse.parse(text) : { owner: '', due: '' };
-        const bits = [parsed.owner ? `owner ${parsed.owner}` : '', parsed.due ? `due ${new Date(parsed.due).toLocaleDateString()}` : ''].filter(Boolean).join(' · ');
-        return `<label class="flex items-start gap-2 py-2 text-[11px] text-[var(--color-text)]"><input type="checkbox" class="meeting-action mt-0.5 accent-[#176b55]" data-index="${index}" checked><span>${escapeHTML(text)}${bits ? `<span class="mt-1 block text-[9px] on-accent-soft">${escapeHTML(bits)}</span>` : ''}</span></label>`;
+        const dueValue = parsed.due ? String(parsed.due).slice(0, 10) : '';
+        // Owner and date are editable here, so a parsed guess can be corrected before
+        // it becomes a task rather than after.
+        return `<div class="flex items-start gap-2 border-b border-[var(--color-line)] py-2 last:border-0"><input type="checkbox" class="meeting-action mt-1 accent-[var(--color-primary)]" data-index="${index}" checked aria-label="${escapeHTML(text)}"><div class="min-w-0 flex-1"><div class="text-[11px] text-[var(--color-text)]">${escapeHTML(text)}</div><div class="mt-1 flex flex-wrap items-center gap-2"><input class="meeting-owner w-28 rounded-md border border-[var(--color-line)] bg-[var(--color-surface)] px-1.5 py-1 text-[10px]" data-index="${index}" value="${escapeHTML(parsed.owner || '')}" placeholder="Owner" aria-label="Owner for this action"><input type="date" class="meeting-due rounded-md border border-[var(--color-line)] bg-[var(--color-surface)] px-1.5 py-1 text-[10px]" data-index="${index}" value="${dueValue}" aria-label="Due date for this action"></div></div></div>`;
       }).join('');
-      openModal('Review meeting takeaways', `<p class="text-[11px] on-accent-soft mt-0 mb-4">The meeting note is saved in your inbox. Choose what becomes a decision or task—nothing is added without your approval.</p><div class="max-h-[48vh] overflow-y-auto">${decisionCards || '<div class="rounded-xl bg-[var(--color-accent)] p-4 text-[11px] on-accent-soft">No clear decision phrases found. Your source note is saved; you can log decisions from the ledger any time.</div>'}${actions.length ? `<div class="border-t border-[var(--color-line)] mt-4 pt-3"><h3 class="text-[11px] font-semibold mb-1">Possible action items</h3>${actionRows}</div>` : ''}</div><div class="flex justify-between items-center border-t border-[var(--color-line)] mt-4 pt-4"><span class="text-[10px] on-accent-soft">${candidates.length} decision · ${actions.length} action${actions.length === 1 ? '' : 's'} found</span><button id="saveMeetingActions" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[10px] font-semibold text-[var(--color-primary)]">Save selected tasks</button></div>`);
+      openModal('Review meeting takeaways', `<p class="text-[11px] on-accent-soft mt-0 mb-4">The meeting note is saved in your inbox. Choose what becomes a decision or task—nothing is added without your approval.</p><div class="max-h-[48vh] overflow-y-auto">${decisionCards || '<div class="rounded-xl bg-[var(--color-accent)] p-4 text-[11px] on-accent-soft">No clear decision phrases found. Your source note is saved; you can log decisions from the ledger any time.</div>'}${actions.length ? `<div class="border-t border-[var(--color-line)] mt-4 pt-3"><div class="flex items-center justify-between gap-2"><h3 class="m-0 text-[11px] font-semibold">Possible action items</h3><span class="flex gap-2"><button type="button" id="meetingSelectAll" class="text-[10px] font-semibold text-[var(--color-primary)]">Select all</button><button type="button" id="meetingSelectNone" class="text-[10px] font-semibold on-accent-soft">None</button></span></div>${actionRows}</div>` : ''}</div><div class="flex justify-between items-center border-t border-[var(--color-line)] mt-4 pt-4"><span class="text-[10px] on-accent-soft">${candidates.length} decision · ${actions.length} action${actions.length === 1 ? '' : 's'} found</span><button id="saveMeetingActions" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[10px] font-semibold text-[var(--color-primary)]">Save selected tasks</button></div>`);
       $$('.approve-candidate', panel).forEach(button => button.onclick = async () => {
         const index = Number(button.dataset.index);
         const title = $(`.meeting-decision[data-index="${index}"]`, panel)?.value.trim();
@@ -664,10 +667,18 @@
         candidates.splice(Number(button.dataset.index), 1);
         render();
       });
+      $('#meetingSelectAll')?.addEventListener('click', () => $$('.meeting-action', panel).forEach(box => { box.checked = true; }));
+      $('#meetingSelectNone')?.addEventListener('click', () => $$('.meeting-action', panel).forEach(box => { box.checked = false; }));
       $('#saveMeetingActions').onclick = () => {
         const selected = $$('.meeting-action:checked', panel).map(box => actions[Number(box.dataset.index)]);
          selected.forEach((text, offset) => {
            const parsed = window.TaskMeetActionParse ? window.TaskMeetActionParse.parse(text) : { text, owner: '', due: '' };
+           // Whatever was corrected in the sheet wins over what the parser guessed.
+           const position = actions.indexOf(text);
+           const ownerField = $(`.meeting-owner[data-index="${position}"]`, panel);
+           const dueField = $(`.meeting-due[data-index="${position}"]`, panel);
+           if (ownerField) parsed.owner = ownerField.value.trim();
+           if (dueField) parsed.due = dueField.value ? new Date(`${dueField.value}T17:00:00`).toISOString() : '';
            const task = {
              id: `task-${Date.now()}-${offset}-${Math.random().toString(36).slice(2, 7)}`,
              text: parsed.text,
@@ -1806,7 +1817,7 @@
       }
       const row = document.createElement('div');
       row.className = 'flex items-start gap-3 border-b border-[var(--color-line)] py-3.5';
-             row.innerHTML = `<div class="min-w-0 flex-1"><label class="flex items-start gap-3 cursor-pointer"><input type="checkbox" class="mt-1 accent-[#176b55]" ${task.done ? 'checked' : ''}><span class="text-[12px] text-[var(--color-text)]"><span class="task-title"></span>${task.waitingOn ? `<span class="ml-2 rounded-full bg-[var(--color-warn-soft)] px-1.5 py-0.5 text-[9px] text-[var(--color-warn)]">Waiting on ${escapeHTML(task.waitingOn)}</span>` : ''}${task.owner ? `<span class="block mt-1 text-[10px] on-accent-soft">Owner · ${escapeHTML(task.owner)}</span>` : ''}${task.context ? `<span class="block mt-1 text-[10px] on-accent-soft">${escapeHTML(task.context)}</span>` : ''}${task.repeat ? `<span class="block mt-1 text-[10px] text-[var(--color-primary)]">↻ ${escapeHTML(REPEATS[task.repeat] || task.repeat)}</span>` : ''}${task.done && task.completedAt ? `<span class="block mt-1 text-[10px] on-accent-soft">Completed ${escapeHTML(new Date(task.completedAt).toLocaleDateString())}</span>` : ''}${task.due ? `<span class="block mt-1 text-[10px] ${!task.done && new Date(task.due).getTime() < Date.now() ? 'font-semibold text-[var(--color-danger)]' : 'on-accent-soft'}">${!task.done && new Date(task.due).getTime() < Date.now() ? 'Overdue' : 'Due'} · ${escapeHTML(new Date(task.due).toLocaleString())}</span>` : ''}</span></label>${attachmentMarkup('task', task.id)}<button type="button" class="toggle-task-waiting mt-2 text-[10px] font-semibold text-[var(--color-primary)]">${task.waitingOn ? 'Clear waiting status' : 'Mark waiting on someone'}</button><button type="button" class="set-task-due mt-2 ml-3 text-[10px] font-semibold text-[var(--color-primary)]">${task.due ? 'Change due date' : 'Set a due date'}</button><span class="ml-3 inline-flex gap-1"><button type="button" class="move-task text-[10px] on-accent-soft" data-direction="-1" aria-label="Move up">↑</button><button type="button" class="move-task text-[10px] on-accent-soft" data-direction="1" aria-label="Move down">↓</button></span></div><button type="button" class="remove-task shrink-0 text-[10px] on-accent-soft hover:text-red-600" aria-label="Remove task">×</button>`;
+             row.innerHTML = `<div class="min-w-0 flex-1"><label class="flex items-start gap-3 cursor-pointer"><input type="checkbox" class="mt-1 accent-[#176b55]" ${task.done ? 'checked' : ''}><span class="text-[12px] text-[var(--color-text)]"><span class="task-title"></span>${task.waitingOn ? `<span class="ml-2 rounded-full bg-[var(--color-warn-soft)] px-1.5 py-0.5 text-[9px] text-[var(--color-warn)]">Waiting on ${escapeHTML(task.waitingOn)}</span>` : ''}${task.owner ? `<span class="block mt-1 text-[10px] on-accent-soft">Owner · ${escapeHTML(task.owner)}</span>` : ''}${task.context ? `<span class="block mt-1 text-[10px] on-accent-soft">${escapeHTML(task.context)}</span>` : ''}${task.repeat ? `<span class="block mt-1 text-[10px] text-[var(--color-primary)]">↻ ${escapeHTML(REPEATS[task.repeat] || task.repeat)}</span>` : ''}${task.done && task.completedAt ? `<span class="block mt-1 text-[10px] on-accent-soft">Completed ${escapeHTML(new Date(task.completedAt).toLocaleDateString())}</span>` : ''}${task.due ? `<span class="block mt-1 text-[10px] ${!task.done && new Date(task.due).getTime() < Date.now() ? 'font-semibold text-[var(--color-danger)]' : 'on-accent-soft'}">${!task.done && new Date(task.due).getTime() < Date.now() ? 'Overdue' : 'Due'} · ${escapeHTML(new Date(task.due).toLocaleString())}</span>` : ''}</span></label>${attachmentMarkup('task', task.id)}<button type="button" class="toggle-task-waiting mt-2 text-[10px] font-semibold text-[var(--color-primary)]">${task.waitingOn ? 'Clear waiting status' : 'Mark waiting on someone'}</button><button type="button" class="set-task-due mt-2 ml-3 text-[10px] font-semibold text-[var(--color-primary)]">${task.due ? 'Change due date' : 'Set a due date'}</button><span class="ml-3 inline-flex gap-1"><button type="button" class="move-task text-[10px] on-accent-soft" data-direction="-1"><span aria-hidden="true">↑</span><span class="sr-only">Move up</span></button><button type="button" class="move-task text-[10px] on-accent-soft" data-direction="1"><span aria-hidden="true">↓</span><span class="sr-only">Move down</span></button></span></div><button type="button" class="remove-task shrink-0 text-[10px] on-accent-soft hover:text-red-600" aria-label="Remove task">×</button>`;
       $('.task-title', row).textContent = task.text || 'Untitled task';
               if (task.done) $('.task-title', row).classList.add('line-through', 'opacity-60');
        $('input', row).onchange = event => {
@@ -1866,7 +1877,7 @@
          };
        };
              $('.toggle-task-waiting', row).onclick = () => {
-         if (task.waitingOn) { task.waitingOn = ''; save(); renderTasks(); notify('Waiting status cleared.'); return; }
+         if (task.waitingOn) { task.waitingOn = ''; save(); renderTasks(); renderWaitingBoard(); notify('Waiting status cleared.'); return; }
          const waitingOn = window.prompt('Who or what are you waiting on?');
          if (!waitingOn?.trim()) return;
          task.waitingOn = waitingOn.trim().slice(0, 80);
@@ -2077,6 +2088,38 @@
       : 'No reviews due');
     const badge = $('#ledgerBadge');
     if (badge) badge.textContent = decisions.length ? String(decisions.length) : '';
+  }
+
+  // A board by person: "waiting on" was captured but never grouped, so the only way
+  // to see what a colleague owes you was to read every row.
+  function renderWaitingBoard() {
+    const rows = $('#waitingRows');
+    if (!rows) return;
+    const waiting = (state.tasks || []).filter(task => !task.done && task.waitingOn);
+    const count = $('#waitingCount');
+    if (count) count.textContent = waiting.length ? `${waiting.length} waiting` : 'Nothing waiting';
+    if (!waiting.length) {
+      rows.innerHTML = '<p class="m-0 text-[11px] on-accent-soft">Nothing is waiting on anyone. Mark a follow-up as waiting from its row.</p>';
+      return;
+    }
+    const groups = new Map();
+    waiting.forEach(task => {
+      const key = String(task.waitingOn).trim();
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(task);
+    });
+    rows.innerHTML = [...groups.entries()]
+      .sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
+      .map(([person, tasks]) => `<div class="border-b border-[var(--color-line)] py-2 last:border-0"><div class="flex items-center justify-between gap-2"><span class="text-[11px] font-semibold">${escapeHTML(person)}</span><span class="text-[9px] on-accent-soft">${tasks.length} open</span></div><ul class="mt-1 mb-0 list-none p-0">${tasks.map(task => `<li class="py-0.5"><button type="button" class="waiting-task text-left text-[10px] text-[var(--color-primary)]" data-id="${escapeHTML(task.id)}">${escapeHTML(String(task.text).slice(0, 90))}</button>${task.due ? `<span class="ml-2 text-[9px] on-accent-soft">due ${escapeHTML(new Date(task.due).toLocaleDateString())}</span>` : ''}</li>`).join('')}</ul></div>`)
+      .join('');
+    $$('.waiting-task', rows).forEach(button => button.onclick = () => {
+      const task = state.tasks.find(item => item.id === button.dataset.id);
+      if (!task) return;
+      taskFilter = 'all';
+      $('.sidebar-link[data-view="Today"]')?.click();
+      renderTasks();
+      flashRow(task);
+    });
   }
 
   function renderRadar() {
@@ -2380,6 +2423,7 @@
   applyPersonalization();
   renderStats();
   renderDecisionList();
+  renderWaitingBoard();
   renderTasks();
   renderRadar();
   renderDecisionConnection();

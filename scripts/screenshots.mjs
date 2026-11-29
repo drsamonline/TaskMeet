@@ -84,7 +84,8 @@ const shoot = async (page, name) => {
   const file = CHECK ? path.join(OUT, `.${name}.check.png`) : path.join(OUT, `${name}.png`);
   // A toast from boot would sit in the corner of every frame.
   await page.evaluate(() => document.querySelector('#toast')?.classList.add('hidden'));
-  await new Promise(resolve => setTimeout(resolve, 150));
+  await new Promise(resolve => setTimeout(resolve, 350));
+  await page.evaluate(() => document.querySelector('#toast')?.classList.add('hidden'));
   await page.screenshot({ path: file, captureBeyondViewport: false });
   const structure = await page.evaluate(() => {
     const root = document.querySelector('main') || document.body;

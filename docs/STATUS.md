@@ -4,7 +4,7 @@ The pending page. Every row is a claim with the command that proves it. Run the 
 
 Repo: <https://github.com/drsamonline/TaskMeet> · App: `docs/play/` · Landing: `docs/index.html` · Release: [v1.0.0](https://github.com/drsamonline/TaskMeet/releases/tag/v1.0.0)
 
-_Updated: 29 November 2026 · release 1.10.0 · 82 tracked files_
+_Updated: 29 November 2026 · release 1.11.0 · 84 tracked files_
 
 ## 1. Done
 
@@ -92,6 +92,12 @@ _Updated: 29 November 2026 · release 1.10.0 · 82 tracked files_
 | 80 | Reorder follow-ups by drag or ↑/↓ | smoke → `a follow-up can be moved in the list` | done |
 | 81 | Visual baseline: `npm run screenshots:check` | exit 1 on a changed label, 0 after reverting | done |
 | 82 | J4 measured and declined | 154 KB raw / 32 KB gzipped in total | declined |
+| 83 | Waiting-on board grouped by person | `npm run smoke:extra` → `the waiting-on board groups by person…` |
+| 84 | Editable review checklist (owner, due, select all/none) | `npm run smoke:extra` → `the meeting review is an editable checklist` |
+| 85 | Lighthouse gate: a11y 95 / BP 90 / SEO 90, performance reported | `npm run lighthouse` → `Every category is at or above its floor` |
+| 86 | Coverage floor 90/85/70, measured 94.4% lines | `npm run test:coverage` |
+| 87 | Three accessible-name mismatches fixed | axe clean on desktop and iPhone profiles |
+| 88 | Suite split: `smoke` + `smoke:extra` under the time ceiling | 75 + 3 checks, both complete |
 
 ## 2. Left — blocked on a human or a credential
 

@@ -26,6 +26,11 @@ jobs:
       - name: The changelog describes this version
         run: node scripts/changelog.mjs > /dev/null
 
+      - name: Coverage floor
+        run: |
+          npm install --no-audit --no-fund c8@10
+          npx c8 --check-coverage --lines 90 --functions 85 --branches 70 --reporter=text node tests/test.mjs
+
       - name: VERSION, MANIFEST and package.json agree
         run: |
           version=$(cat VERSION)
@@ -47,6 +52,21 @@ jobs:
             exit 1
           fi
 
+  lighthouse:
+    name: lighthouse
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install the tools
+        run: npm install --no-audit --no-fund lighthouse@12 chrome-launcher@1
+      - name: Scores against the floors
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
+        run: node scripts/lighthouse.mjs
+
   smoke:
     name: browser
     runs-on: ubuntu-latest
@@ -60,7 +80,9 @@ jobs:
       - name: Smoke test
         env:
           PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome
-        run: node scripts/smoke.mjs
+        run: |
+          node scripts/smoke.mjs
+          node scripts/smoke-extra.mjs
       - name: Keep the screenshots
         if: always()
         uses: actions/upload-artifact@v4

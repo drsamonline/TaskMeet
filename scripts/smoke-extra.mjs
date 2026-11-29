@@ -1,0 +1,117 @@
+#!/usr/bin/env node
+/*
+ * The slower half of the browser checks: the waiting-on board and the meeting
+ * review checklist. They open their own pages and seed their own vaults, so they
+ * live apart from scripts/smoke.mjs — together the two exceeded the sandbox's
+ * 300-second ceiling, and a suite that cannot finish cannot be trusted.
+ *
+ *   npm run smoke:extra
+ */
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import puppeteer from 'puppeteer-core';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DOCS = path.join(ROOT, 'docs');
+const EXECUTABLE = process.env.PUPPETEER_EXECUTABLE_PATH || 'chromium';
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png',
+  '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.txt': 'text/plain; charset=utf-8'
+};
+
+const server = http.createServer((request, response) => {
+  const url = decodeURIComponent((request.url || '/').split('?')[0]);
+  let file = path.join(DOCS, url);
+  if (url.endsWith('/')) file = path.join(file, 'index.html');
+  fs.readFile(file, (error, body) => {
+    if (error) { response.writeHead(404).end('not found'); return; }
+    response.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
+    response.end(body);
+  });
+});
+
+let passed = 0;
+const failures = [];
+const check = (label, ok, detail = '') => {
+  if (ok) { passed += 1; process.stdout.write(`  ok   ${label}\n`); }
+  else { failures.push({ label, detail }); process.stdout.write(`  FAIL ${label} — ${detail}\n`); }
+};
+
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+const base = `http://127.0.0.1:${server.address().port}/play/`;
+process.stdout.write(`serving ${DOCS} at ${base}\n\n`);
+
+const browser = await puppeteer.launch({ executablePath: EXECUTABLE, headless: 'new', args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+
+try {
+  // ---- the waiting-on board
+  const board = await browser.newPage();
+  await board.setViewport({ width: 1280, height: 900 });
+  await board.goto(base, { waitUntil: 'load' });
+  await new Promise(resolve => setTimeout(resolve, 400));
+  await board.evaluate(() => {
+    document.querySelector('#skipWelcome')?.click();
+    localStorage.setItem('taskmeet-vault-v1', JSON.stringify({
+      decisions: [], inbox: [], reminders: [],
+      tasks: [
+        { id: 'w1', text: 'Get the signed contract', waitingOn: 'Legal', done: false },
+        { id: 'w2', text: 'Confirm the pilot date', waitingOn: 'Maya', done: false },
+        { id: 'w3', text: 'Chase the invoice', waitingOn: 'Legal', done: false },
+        { id: 'w4', text: 'Done and waiting', waitingOn: 'Legal', done: true }
+      ]
+    }));
+  });
+  await board.goto(base, { waitUntil: 'load' });
+  await new Promise(resolve => setTimeout(resolve, 600));
+  const boardFacts = await board.evaluate(() => {
+    document.querySelector('#skipWelcome')?.click();
+    const rows = document.querySelector('#waitingRows');
+    return {
+      groups: rows ? rows.children.length : 0,
+      legal: /Legal/.test(rows?.textContent || ''),
+      count: document.querySelector('#waitingCount')?.textContent || '',
+      doneExcluded: !/Done and waiting/.test(rows?.textContent || '')
+    };
+  });
+  check('the waiting-on board groups by person and skips completed work', boardFacts.groups === 2 && boardFacts.legal && boardFacts.doneExcluded && /3 waiting/.test(boardFacts.count), JSON.stringify(boardFacts));
+  await board.close();
+
+  // ---- the meeting review checklist
+  const review = await browser.newPage();
+  await review.setViewport({ width: 1280, height: 900 });
+  await review.goto(base, { waitUntil: 'load' });
+  await new Promise(resolve => setTimeout(resolve, 500));
+  await review.evaluate(() => document.querySelector('#skipWelcome')?.click());
+  await review.evaluate(() => document.querySelector('#meetingCapture')?.click());
+  await new Promise(resolve => setTimeout(resolve, 350));
+  const wroteText = await review.evaluate(() => {
+    const field = document.querySelector('#meetingText');
+    if (!field) return false;
+    field.value = 'Decisions: use Okta for SSO.\nAction items: Maya will send the review by Friday.\nOwner: Priya, due: tomorrow.';
+    return true;
+  });
+  await review.evaluate(() => document.querySelector('#scanMeeting')?.click());
+  await new Promise(resolve => setTimeout(resolve, 900));
+  const checklist = await review.evaluate(() => ({
+    owner: document.querySelectorAll('.meeting-owner').length,
+    due: document.querySelectorAll('.meeting-due').length,
+    selectAll: Boolean(document.querySelector('#meetingSelectAll')),
+    none: Boolean(document.querySelector('#meetingSelectNone'))
+  }));
+  check('the meeting review is an editable checklist', wroteText && checklist.owner > 0 && checklist.due > 0 && checklist.selectAll && checklist.none, JSON.stringify({ wroteText, ...checklist }));
+  await review.evaluate(() => document.querySelector('#meetingSelectNone')?.click());
+  const unchecked = await review.evaluate(() => [...document.querySelectorAll('.meeting-action')].every(box => !box.checked));
+  check('the checklist can be cleared in one click', unchecked, 'some boxes stayed checked');
+  await review.close();
+} finally {
+  await browser.close();
+  server.close();
+}
+
+process.stdout.write(`\n${passed} passed, ${failures.length} failed\n`);
+process.exit(failures.length ? 1 : 0);

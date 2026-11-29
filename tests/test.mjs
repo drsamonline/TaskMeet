@@ -16,8 +16,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import vm from 'node:vm';
-import { fileURLToPath } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const APP = path.join(ROOT, 'docs', 'play');
@@ -217,28 +216,29 @@ test('the app shell keeps a readable build stamp', () => {
  * ------------------------------------------------------------------ */
 process.stdout.write('\nbehaviour\n');
 
-function loadModule(file, name) {
-  const sandbox = { window: {}, console, TextEncoder, URL, Date, Math, JSON };
-  vm.runInNewContext(read('js', file), sandbox, { filename: file });
-  assert(sandbox.window[name], `${file} did not export window.${name}`);
-  return sandbox.window[name];
+// The modules are plain IIFEs that publish onto `window`, so they can be imported as
+// ES modules with a `window` on globalThis. Doing it this way (rather than compiling
+// strings in a vm) is what lets c8 measure them for the coverage floor.
+globalThis.window = globalThis.window || {};
+
+async function loadModule(file, name) {
+  const target = pathToFileURL(path.join(APP, 'js', file)).href;
+  await import(`${target}?load=${encodeURIComponent(name)}`);
+  assert(globalThis.window[name], `${file} did not export window.${name}`);
+  return globalThis.window[name];
 }
 
-const Search = loadModule('search-index.js', 'TaskMeetSearch');
-const ICS = loadModule('ics.js', 'TaskMeetICS');
-const Markdown = loadModule('markdown.js', 'TaskMeetMarkdown');
-const Undo = loadModule('undo.js', 'TaskMeetUndo');
-const ActionParse = loadModule('action-parse.js', 'TaskMeetActionParse');
-const Vault = loadModule('vault.js', 'TaskMeetVault');
-// search-store calls back into search-index, so both have to share one window.
-function loadTogether(files) {
-  const sandbox = { window: {}, console, TextEncoder, URL, Date, Math, JSON };
-  files.forEach(file => vm.runInNewContext(read('js', file), sandbox, { filename: file }));
-  return sandbox.window;
-}
-const StoreWindow = loadTogether(['search-index.js', 'search-store.js']);
-const SearchStore = StoreWindow.TaskMeetSearchStore;
-const Format = loadModule('format.js', 'TaskMeetFormat');
+const Search = await loadModule('search-index.js', 'TaskMeetSearch');
+const ICS = await loadModule('ics.js', 'TaskMeetICS');
+const Markdown = await loadModule('markdown.js', 'TaskMeetMarkdown');
+const Undo = await loadModule('undo.js', 'TaskMeetUndo');
+const ActionParse = await loadModule('action-parse.js', 'TaskMeetActionParse');
+const Vault = await loadModule('vault.js', 'TaskMeetVault');
+// search-store calls back into search-index; both publish onto the same global
+// window, so importing them in order is enough.
+await loadModule('search-index.js', 'TaskMeetSearch');
+const SearchStore = await loadModule('search-store.js', 'TaskMeetSearchStore');
+const Format = await loadModule('format.js', 'TaskMeetFormat');
 
 const vault = {
   decisions: [

@@ -93,5 +93,15 @@
     world.innerHTML = `<div class="experience-art">${art}</div><div class="experience-content"><div class="experience-label"><span>✦</span> ${escape(copy[0])}</div><h2>${escape(copy[1])}</h2><p>${escape(copy[2])}</p><div class="experience-actions"><button type="button" data-world-view="Today"><span>${symbols[0]}</span><b>Today</b></button><button type="button" data-world-capture><span>${symbols[1]}</span><b>Capture</b></button><button type="button" data-world-view="Decisions"><span>${symbols[2]}</span><b>Ledger</b></button></div></div><div class="experience-signature">${escape(mood.toUpperCase())} <span> / </span> YOUR SPACE</div>`;
   }
   window.addEventListener('taskmeet-theme-change', enhance);
-  enhance();
+  // The illustrations are a few thousand SVG nodes. Rendering them before first paint
+  // put them on the critical path — the CPU profile showed the cost sitting in layout
+  // and paint, not in a function — so the first paint happens without them and the
+  // art arrives as soon as the main thread is free.
+  const whenIdle = window.requestIdleCallback
+    ? callback => window.requestIdleCallback(callback, { timeout: 1200 })
+    : callback => window.setTimeout(callback, 60);
+  whenIdle(() => {
+    document.body.classList.add('art-ready');
+    enhance();
+  });
 })();
