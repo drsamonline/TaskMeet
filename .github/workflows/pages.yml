@@ -32,11 +32,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh api "repos/${{ github.repository }}/pages" >/dev/null 2>&1; then
+          info=$(gh api "repos/${{ github.repository }}/pages" 2>/dev/null || echo '{}')
+          build_type=$(printf '%s' "$info" | jq -r '.build_type // "none"')
+          path=$(printf '%s' "$info" | jq -r '.source.path // "unknown"')
+          echo "Pages build_type=${build_type}, source path=${path}"
+          if [ "$build_type" = "workflow" ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
           else
             echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::notice title=Pages is not enabled::Settings -> Pages -> Source: GitHub Actions, then re-run this workflow."
+            if [ "$build_type" = "none" ]; then
+              echo "::notice title=Pages is not enabled::Settings -> Pages -> Source: GitHub Actions, then re-run this workflow."
+            else
+              echo "::notice title=Pages serves ${path}, not this workflow::Either set Source to GitHub Actions and re-run, or keep Deploy from a branch with folder /docs — this workflow stands down."
+            fi
           fi
 
       - name: Check the app before it is published
