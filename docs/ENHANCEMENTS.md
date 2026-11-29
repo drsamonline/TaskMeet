@@ -62,8 +62,8 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | E2 | Overdue check-in badge on the Today view | The Today card now counts overdue reviews and entries marked as needing attention | S | Low | P1 | done |
 | E3 | Export a decision thread as Markdown with its evidence inline | Current export was `.txt` and dropped attachment names | S | Low | P1 | done |
 | E4 | Decision ID allocation safe across two open tabs | Two tabs could mint the same DR number, and a second tab's write only produced a reload notice; ids are safe and an idle tab now adopts the other's write | M | Med | P1 | done |
-| E5 | Reorder / sort the ledger (by status, owner, review date) | Newest-first only | S | Low | P2 | open |
-| E6 | Bulk actions (accept several proposals, archive superseded) | One at a time today | M | Med | P3 | open |
+| E5 | Sort the ledger (newest, status, review date) and hide superseded | Newest-first was the only order | S | Low | P2 | done |
+| E6 | Bulk accept of every proposal, with undo | Accepting was one at a time | M | Med | P3 | done |
 
 ## F. Tasks and follow-through
 
@@ -93,7 +93,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | H1 | Markdown export (see A1) and Markdown import | Interoperability with every other tool the user has | M | Med | P0 | open |
 | H2 | CSV export of the decision ledger | Spreadsheet review is a real workflow | S | Low | P2 | done |
 | H3 | Print / PDF stylesheet for a decision thread | `@media print` did not exist; printing gave the app chrome | S | Low | P1 | done |
-| H4 | Include attachments in the vault backup (opt-in zip) | Backup today silently omits files | M | Med | P2 | open |
+| H4 | Include attachments in the vault backup (opt-in zip) | The backup silently omitted files; it now packs them and restores them | M | Med | P2 | done |
 | H5 | Scheduled automatic local backup (File System Access API) | Manual export is the only backup; people do not do it | L | High | P3 | open |
 | H6 | Merge-import (add a vault to the current one, not replace) | Restore is all-or-nothing | M | Med | P2 | open |
 
@@ -114,7 +114,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 
 | ID | Enhancement | Why it matters | Effort | Risk | Priority | Status |
 |---|---|---|---|---|---|---|
-| J1 | Virtualise the ledger and inbox lists past 200 rows | Every render rebuilds full `innerHTML` | M | Med | P2 | open |
+| J1 | Ledger pages at 50 rows instead of rendering the vault as HTML | Every render rebuilt full `innerHTML`; full virtualisation was not needed once it paged | M | Med | P2 | done |
 | J2 | Debounce search input (150 ms) | Every keystroke rebuilt the result list | S | Low | P1 | done |
 | J3 | Budget check: initial payload < 300 KB | Today ~250 KB of assets; nothing guards it | S | Low | P2 | open |
 | J4 | Split theme CSS so only the active theme's rules ship | Six stylesheets load regardless of theme | M | Med | P3 | open |
@@ -158,9 +158,9 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 
 | ID | Enhancement | Why it matters | Effort | Risk | Priority | Status |
 |---|---|---|---|---|---|---|
-| N1 | `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, issue/PR templates | Standard for a public repo | S | Low | P2 | open |
+| N1 | `CONTRIBUTING.md`, pull-request template, two issue forms | Standard for a public repo; a code of conduct is still missing | S | Low | P2 | done |
 | N2 | `docs/` landing page link to STATUS and ENHANCEMENTS | The backlog was only reachable from the repo | S | Low | P1 | done |
-| N3 | Screenshot set per view (Today, Ledger, Search, Settings, mobile) | README shows one frame | S | Low | P2 | open |
+| N3 | Screenshot set per view, captured by `npm run screenshots` | The README showed one frame | S | Low | P2 | done |
 | N4 | `TERMS.md` if the app is ever offered commercially | Licence is noncommercial today | S | Low | P3 | open |
 | N5 | Architecture note: how the modules fit (app, lens, search, ics, pwa) | The core file was 1,400 lines with no map; `docs/ARCHITECTURE.md` now carries modules, state, storage and the invariants | M | Low | P2 | done |
 | N6 | Keep CHANGELOG entries per release tag | One entry today | S | Low | P2 | open |
@@ -196,6 +196,6 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | **Total** | **98** |
 | Blocked on a human | 3 (I8 screen reader, O1 Pages, O2 repo metadata) |
 | Cancelled | 1 (O3 second host — GitHub Pages only) |
-| Done | 40 (A0, A1, A2, A3, A4, B6, C1, C2, D1, D2, D4, E1, E2, E3, E4, F1, F4, G1, G2, H2, H3, I1, I2, I3, I4, I5, I6, I7, J2, K2, K8, L2, M1, M2, M5, M6, N2, N5, O5) |
+| Done | 46 (A0, A1, A2, A3, A4, B6, C1, C2, D1, D2, D4, E1, E2, E3, E4, E5, E6, F1, F4, G1, G2, H2, H3, H4, I1, I2, I3, I4, I5, I6, I7, J1, J2, K2, K8, L2, M1, M2, M5, M6, N1, N2, N3, N5, O5) |
 
 Counted from this file, not estimated: every row whose first cell matches `[A-P]<n>`. Re-run the count after editing.

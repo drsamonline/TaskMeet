@@ -1,0 +1,45 @@
+name: Bug
+description: Something in TaskMeet does not work as described
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks. Please do not paste your vault contents — a short example is enough.
+  - type: input
+    id: build
+    attributes:
+      label: Build stamp
+      description: The `v1.x.y` in the footer of the app
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Browser and OS
+      placeholder: Chrome 131 on Windows 11
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What you did
+      placeholder: |
+        1. Opened Settings
+        2. Ticked "Include attachment files"
+        3. Pressed Download backup
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: The exact message, and anything in the browser console
+    validations:
+      required: true

@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.7.0 — 29 November 2026
+
+Seventh batch: the ledger became usable at scale, a backup can carry the files,
+and the repository got the documents a stranger needs.
+
+### Added
+
+- **Ledger controls.** Sort by newest, status or review date; hide superseded
+  entries; accept every proposal in one action (undoable). The ledger pages at 50
+  rows with a "show more" button instead of rendering the whole vault as HTML.
+- **A backup that carries the attachment files.** An opt-in checkbox packs the vault
+  and every attachment into one `.zip`; restoring accepts that `.zip` as well as the
+  `.json` and writes the files back into IndexedDB under the ids the vault records
+  reference.
+- **`npm run screenshots`** captures one frame per view into `docs/screens/` with a
+  seeded vault, so the README shows what the app looks like rather than one frame.
+- **CONTRIBUTING.md**, a pull-request template and two issue forms.
+
+### Fixed
+
+- The heading focused on every view change drew a focus ring — correct for a
+  control, wrong for a heading that a screen reader announces anyway.
+
+### Verified
+
+- `node tests/test.mjs` — 71 checks.
+- `node scripts/smoke.mjs` — 70 checks (4 new: ledger paging, sorting, bulk accept).
+
 ## 1.6.0 — 29 November 2026
 
 Sixth batch: recurring follow-ups, a calendar that reads as well as writes, typo

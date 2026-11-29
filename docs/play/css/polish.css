@@ -810,6 +810,16 @@ body[data-mood] #modalPanel [class*="text-[#a1"] {
   color: color-mix(in srgb, var(--color-muted) 55%, var(--color-text)) !important;
 }
 
+/* A heading is focused programmatically when the view changes, so a screen reader
+   announces where you are. It is not a control: it does not get a focus ring. */
+[tabindex="-1"]:focus {
+  outline: none;
+}
+
+[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
 /* Motion is decoration here; the views work without it. */
 @media (prefers-reduced-motion: reduce) {
   *,

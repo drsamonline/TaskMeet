@@ -408,6 +408,61 @@ try {
   const vaultModule = await page.evaluate(() => Boolean(window.TaskMeetVault?.read));
   check('the vault migration module is loaded', vaultModule);
 
+  // ---- the ledger sorts, pages and bulk-accepts
+  // This seeds 60 decisions into the shared origin; keep the main vault so the
+  // checks after it still have the records they expect.
+  const vaultBeforeLedger = await page.evaluate(() => localStorage.getItem('taskmeet-vault-v1'));
+  const ledgerPage = await browser.newPage();
+  await ledgerPage.setViewport({ width: 1280, height: 900 });
+  await ledgerPage.goto(base, { waitUntil: 'load' });
+  await new Promise(resolve => setTimeout(resolve, 500));
+  await ledgerPage.evaluate(() => {
+    document.querySelector('#skipWelcome')?.click();
+    const decisions = [];
+    for (let index = 0; index < 60; index += 1) {
+      decisions.push([`DR-${String(index + 1).padStart(4, '0')}`, `Seeded decision ${index + 1}`, index % 4 === 0 ? 'Proposed' : 'Accepted', 'Mar 10, 2026', 'seed', 'body', {}]);
+    }
+    localStorage.setItem('taskmeet-vault-v1', JSON.stringify({ decisions, tasks: [], inbox: [], reminders: [] }));
+  });
+  await ledgerPage.reload({ waitUntil: 'load' });
+  await new Promise(resolve => setTimeout(resolve, 800));
+  await ledgerPage.evaluate(() => document.querySelector('.sidebar-link[data-view="Decisions"]')?.click());
+  await new Promise(resolve => setTimeout(resolve, 500));
+  const paged = await ledgerPage.evaluate(() => ({
+    rows: document.querySelectorAll('.ledger-item').length,
+    more: document.querySelector('#ledgerMore')?.hidden === false,
+    label: document.querySelector('#ledgerMore')?.textContent || ''
+  }));
+  check('the ledger pages at 50 rows', paged.rows === 50 && paged.more, JSON.stringify(paged));
+
+  await ledgerPage.evaluate(() => document.querySelector('#ledgerMore')?.click());
+  await new Promise(resolve => setTimeout(resolve, 400));
+  const afterMore = await ledgerPage.evaluate(() => document.querySelectorAll('.ledger-item').length);
+  check('show more reveals the rest', afterMore === 60, `${afterMore} rows`);
+
+  await ledgerPage.evaluate(() => {
+    const select = document.querySelector('#ledgerSort');
+    select.value = 'status';
+    select.dispatchEvent(new Event('change'));
+  });
+  await new Promise(resolve => setTimeout(resolve, 400));
+  const sorted = await ledgerPage.evaluate(() => document.querySelector('.ledger-item')?.textContent || '');
+  check('the ledger sorts by status', /Accepted/.test(sorted), sorted.slice(0, 40));
+
+  await ledgerPage.evaluate(() => document.querySelector('#ledgerAcceptAll')?.click());
+  await new Promise(resolve => setTimeout(resolve, 500));
+  const accepted = await ledgerPage.evaluate(() => {
+    const stored = JSON.parse(localStorage.getItem('taskmeet-vault-v1'));
+    return stored.decisions.filter(decision => decision[2] === 'Proposed').length;
+  });
+  check('accept proposed takes them all at once', accepted === 0, `${accepted} still proposed`);
+  await ledgerPage.close();
+  await page.evaluate(vault => localStorage.setItem('taskmeet-vault-v1', vault), vaultBeforeLedger);
+  await page.reload({ waitUntil: 'load' });
+  await new Promise(resolve => setTimeout(resolve, 700));
+  await page.evaluate(() => document.querySelector('#skipWelcome')?.click());
+  await new Promise(resolve => setTimeout(resolve, 300));
+
   // ---- the Today cards are computed, not written into the markup
   const stats = await page.evaluate(() => {
     const stored = JSON.parse(localStorage.getItem('taskmeet-vault-v1') || '{}');

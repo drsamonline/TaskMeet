@@ -4,7 +4,7 @@ The pending page. Every row is a claim with the command that proves it. Run the 
 
 Repo: <https://github.com/drsamonline/TaskMeet> · App: `docs/play/` · Landing: `docs/index.html` · Release: [v1.0.0](https://github.com/drsamonline/TaskMeet/releases/tag/v1.0.0)
 
-_Updated: 29 November 2026 · release 1.6.0 · 68 tracked files_
+_Updated: 29 November 2026 · release 1.7.0 · 79 tracked files_
 
 ## 1. Done
 
@@ -71,6 +71,10 @@ _Updated: 29 November 2026 · release 1.6.0 · 68 tracked files_
 | 59 | Two phone profiles rendered and audited | smoke → `axe finds no accessibility violations (iPhone 12/13)` and `(Pixel 7)` | done |
 | 60 | Architecture note | `docs/ARCHITECTURE.md` | done |
 | 61 | Today decision panel renders the vault (was static sample rows) | `renderDecisionList()`; smoke → axe clean on mobile | done |
+| 62 | Ledger sort, hide-superseded, bulk accept, paging at 50 | smoke → `the ledger pages at 50 rows`, `the ledger sorts by status`, `accept proposed takes them all at once` | done |
+| 63 | Backup can carry attachment files (.zip) and restore them | `downloadVaultBackup()` / `restoreFromZip()`; checkbox in Settings | done |
+| 64 | Screenshot set per view | `npm run screenshots` → 7 files in `docs/screens/` | done |
+| 65 | CONTRIBUTING, PR template, two issue forms | `.github/` and `CONTRIBUTING.md` | done |
 
 ## 2. Left — blocked on a human or a credential
 

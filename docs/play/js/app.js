@@ -230,10 +230,56 @@
     setTimeout(() => URL.revokeObjectURL(url), 1500);
   }
 
-  function downloadVaultBackup() {
-    const backup = { format: 'taskmeet-vault', version: 1, exportedAt: new Date().toISOString(), data: state };
-    downloadBlob(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }), `taskmeet-vault-${new Date().toISOString().slice(0, 10)}.json`);
-    notify('Vault backup downloaded. Keep it somewhere safe.');
+  function vaultBackupPayload() {
+    return { format: 'taskmeet-vault', version: 1, exportedAt: new Date().toISOString(), data: state };
+  }
+
+  async function downloadVaultBackup() {
+    const includeFiles = Boolean($('#backupIncludeFiles')?.checked) && (state.storyMedia || []).length > 0;
+    if (!includeFiles) {
+      downloadBlob(new Blob([JSON.stringify(vaultBackupPayload(), null, 2)], { type: 'application/json' }), `taskmeet-vault-${new Date().toISOString().slice(0, 10)}.json`);
+      notify('Vault backup downloaded. Keep it somewhere safe.');
+      return;
+    }
+    // A backup without the attachment bytes restores rows that point at nothing, so
+    // the opt-in packs the vault and the files together.
+    try {
+      await ensureJSZip();
+      const zip = new window.JSZip();
+      zip.file('vault.json', JSON.stringify(vaultBackupPayload(), null, 2));
+      let packed = 0;
+      for (const item of state.storyMedia) {
+        const record = await getStoryMedia(item.id);
+        if (!record?.blob) continue;
+        zip.file(`media/${item.id}-${String(item.name || 'attachment').replace(/[^\w.\-]+/g, '_')}`, record.blob);
+        packed += 1;
+      }
+      zip.file('README.txt', `TaskMeet vault backup\n\nRestore it from Settings -> Vault backup -> Restore backup; this file (a .zip) is accepted as well as the .json.\n${packed} attachment file(s) included.\n`);
+      const blob = await zip.generateAsync({ type: 'blob' });
+      downloadBlob(blob, `taskmeet-vault-${new Date().toISOString().slice(0, 10)}.zip`);
+      notify(`Vault and ${packed} attachment${packed === 1 ? '' : 's'} exported.`);
+    } catch (error) {
+      notify(error.message || 'Could not build the backup with files.');
+    }
+  }
+
+  // A .zip backup carries vault.json plus media/*; the files go back into IndexedDB
+  // under the ids the vault records already reference.
+  async function restoreFromZip(file) {
+    await ensureJSZip();
+    const zip = await window.JSZip.loadAsync(file);
+    const vaultEntry = zip.file('vault.json');
+    if (!vaultEntry) throw new Error('That ZIP has no vault.json in it.');
+    const backup = JSON.parse(await vaultEntry.async('string'));
+    const mediaFiles = Object.keys(zip.files).filter(name => name.startsWith('media/') && !zip.files[name].dir);
+    const records = [];
+    for (const name of mediaFiles) {
+      const entry = zip.files[name];
+      const blob = await entry.async('blob');
+      const id = name.slice('media/'.length).split('-')[0] + '-' + (name.slice('media/'.length).split('-')[1] || '');
+      records.push({ id, blob });
+    }
+    return { backup, records };
   }
 
   // Markdown is the one format every other tool can read, so the vault goes out
@@ -817,7 +863,7 @@
   });
 
   const viewContent = {
-         Decisions: `<div class="mb-7"><div class="text-[11px] uppercase tracking-[1.3px] on-accent-soft font-bold mb-2">A record of what you chose</div><h1 class="font-heading text-[32px] tracking-[-1.2px] font-bold m-0">Decision ledger<span class="text-[var(--color-primary)]">.</span></h1><p class="text-[13px] on-accent-soft mt-2">Decisions are first-class. Notes are the evidence.</p></div><div class="rounded-[15px] bg-white border border-[var(--color-line)] overflow-hidden"><div class="px-5 py-4 border-b border-[var(--color-line)] flex items-center justify-between"><div id="decisionCount" class="text-[12px] font-semibold"></div><button id="newDecision" class="rounded-lg bg-[var(--color-primary)] px-3 py-2 text-[10px] font-semibold text-[var(--color-primary-contrast)]">+ Log a decision</button></div><div id="ledgerRows"></div></div>`,
+         Decisions: `<div class="mb-7"><div class="text-[11px] uppercase tracking-[1.3px] on-accent-soft font-bold mb-2">A record of what you chose</div><h1 class="font-heading text-[32px] tracking-[-1.2px] font-bold m-0">Decision ledger<span class="text-[var(--color-primary)]">.</span></h1><p class="text-[13px] on-accent-soft mt-2">Decisions are first-class. Notes are the evidence.</p></div><div class="rounded-[15px] bg-white border border-[var(--color-line)] overflow-hidden"><div class="px-5 py-4 border-b border-[var(--color-line)] flex items-center justify-between"><div id="decisionCount" class="text-[12px] font-semibold"></div><button id="newDecision" class="rounded-lg bg-[var(--color-primary)] px-3 py-2 text-[10px] font-semibold text-[var(--color-primary-contrast)]">+ Log a decision</button></div><div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-line)] px-5 py-3"><label class="flex items-center gap-2 text-[10px] font-semibold on-accent-soft">Sort<select id="ledgerSort" class="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-[10px]"><option value="newest">Newest first</option><option value="status">By status</option><option value="review">By review date</option></select></label><label class="flex items-center gap-2 text-[10px] font-semibold on-accent-soft"><input id="ledgerHideSuperseded" type="checkbox" class="accent-[var(--color-primary)]">Hide superseded</label><button id="ledgerAcceptAll" type="button" class="rounded-lg border border-[var(--color-line)] px-2.5 py-1.5 text-[10px] font-semibold text-[var(--color-primary)]">Accept proposed</button></div><div id="ledgerRows"></div><div class="px-5 py-3"><button id="ledgerMore" type="button" hidden class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Show more</button></div></div>`,
     Inbox: `<div class="mb-7"><div class="text-[11px] uppercase tracking-[1.3px] on-accent-soft font-bold mb-2">Unsorted, never forgotten</div><h1 class="font-heading text-[32px] font-bold m-0">Your inbox<span class="text-[var(--color-primary)]">.</span></h1><p class="text-[13px] on-accent-soft mt-2">Captures stay here until you decide where they belong.</p></div><div id="inboxRows" class="rounded-[15px] bg-white border border-[var(--color-line)] p-5"></div><button id="inboxCapture" class="mt-4 rounded-lg bg-[var(--color-primary)] px-4 py-2.5 text-[11px] font-semibold text-[var(--color-primary-contrast)]">+ Quick capture</button>`,
     Projects: `<div class="mb-7"><div class="text-[11px] uppercase tracking-[1.3px] on-accent-soft font-bold mb-2">Work with a shared thread</div><h1 class="font-heading text-[32px] font-bold m-0">Projects<span class="text-[var(--color-primary)]">.</span></h1><p class="text-[13px] on-accent-soft mt-2">Your notes make connections. You decide what becomes a project.</p></div><div class="grid sm:grid-cols-2 gap-4"><div class="rounded-[15px] bg-white border border-[var(--color-line)] p-5"><h2 class="font-heading text-[16px] font-bold m-0">Okta rollout</h2><p class="text-[11px] on-accent-soft mt-1">Customer platform · 12 notes</p><div class="mt-4 pt-3 border-t border-[var(--color-line)] text-[10px] on-accent-soft">1 decision · 3 open tasks</div></div><div class="rounded-[15px] bg-white border border-[var(--color-line)] p-5"><h2 class="font-heading text-[16px] font-bold m-0">Onboarding refresh</h2><p class="text-[11px] on-accent-soft mt-1">Product experience · 8 notes</p><div class="mt-4 pt-3 border-t border-[var(--color-line)] text-[10px] on-accent-soft">2 decisions · 2 open tasks</div></div></div>`,
     People: `<div class="mb-7"><div class="text-[11px] uppercase tracking-[1.3px] on-accent-soft font-bold mb-2">The people behind the work</div><h1 class="font-heading text-[32px] font-bold m-0">People<span class="text-[var(--color-primary)]">.</span></h1><p class="text-[13px] on-accent-soft mt-2">A useful index built from your notes.</p></div><div class="rounded-[15px] bg-white border border-[var(--color-line)] divide-y divide-[#edf0ec]"><div class="p-4"><strong class="text-[12px]">Maya Chen</strong><span class="text-[10px] on-accent-soft ml-2">Security · 9 mentions</span></div><div class="p-4"><strong class="text-[12px]">Jordan Rivera</strong><span class="text-[10px] on-accent-soft ml-2">Customer success · 6 mentions</span></div><div class="p-4"><strong class="text-[12px]">Sam Kim</strong><span class="text-[10px] on-accent-soft ml-2">Product · 4 mentions</span></div></div>`,
@@ -827,12 +873,59 @@
            Settings: `<div class="mb-6"><div class="text-[11px] uppercase tracking-[1.3px] on-accent-soft font-bold mb-2">Make Note feel like yours</div><h1 class="font-heading text-[32px] font-bold m-0">Settings<span class="text-[var(--color-primary)]">.</span></h1><p class="text-[13px] on-accent-soft mt-2">Personalize your workspace. Your choices stay in this browser.</p></div><div class="max-w-[820px] grid gap-4 lg:grid-cols-2"><section class="rounded-2xl bg-white border border-[var(--color-line)] p-5"><h2 class="m-0 font-heading text-[15px] font-bold">Your profile</h2><label for="profileNameInput" class="mt-4 block text-[10px] font-semibold on-accent-soft">What should we call you?</label><div class="mt-1.5 flex gap-2"><input id="profileNameInput" maxlength="50" value="${escapeHTML(state.profileName)}" class="min-w-0 flex-1 rounded-lg border border-[var(--color-line)] px-3 py-2.5 text-[12px]"><button id="saveProfileName" class="rounded-lg bg-[var(--color-primary)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary-contrast)]">Save</button></div><button id="showTutorial" class="mt-4 text-[11px] font-semibold text-[var(--color-primary)]">Show the first-launch guide →</button></section><section class="rounded-2xl bg-white border border-[var(--color-line)] p-5 lg:col-span-2"><h2 class="m-0 font-heading text-[15px] font-bold">Choose a visual theme</h2><p class="mt-1 text-[10px] on-accent-soft">Choose from a smaller set of distinct palettes and styles. Your notes stay unchanged.</p><div class="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(240px,1.25fr)] sm:items-center"><div class="flex items-center gap-3 rounded-xl border border-[var(--color-line)] bg-[var(--color-accent)] p-3"><span id="themeSelectionSwatch" class="theme-swatch theme-swatch-${state.mood}" style="--swatch-primary:${THEME_CATALOG.find(([id])=>id===state.mood)?.[4][0] || '#176b55'};--swatch-secondary:${THEME_CATALOG.find(([id])=>id===state.mood)?.[4][1] || '#d8eadf'};--swatch-base:${THEME_CATALOG.find(([id])=>id===state.mood)?.[4][2] || '#f4f8f3'}" aria-hidden="true"><i></i><i></i><i></i></span><div class="min-w-0"><div class="text-[9px] uppercase tracking-[.9px] on-accent-soft">Current theme</div><strong id="themeSelectionLabel" class="block truncate text-[12px]">${THEME_CATALOG.find(([id])=>id===state.mood)?.[2] || 'Garden'}</strong></div></div><label class="block"><span class="mb-1.5 block text-[10px] font-semibold on-accent-soft">Choose a theme</span><select id="themeSelect" class="theme-select w-full rounded-xl border border-[var(--color-line)] bg-white px-3 py-3 text-[12px] font-medium outline-none focus:border-[var(--color-primary)]">${THEME_CATALOG.map(([id,icon,title,description])=>`<option value="${id}" ${state.mood===id?'selected':''}>${icon ? `${icon} ` : ''}${title} — ${description}</option>`).join('')}</select></label></div></section><section class="rounded-2xl bg-white border border-[var(--color-line)] p-5 lg:col-span-2"><h2 class="m-0 font-heading text-[15px] font-bold">Workspace features</h2><p class="mt-1 mb-3 text-[10px] on-accent-soft">Turn sections on or off without deleting any saved notes or files.</p><div class="grid gap-2 sm:grid-cols-2">${[['decisions','Decision ledger'],['tasks','Tasks & daily threads'],['story','Automatic Story tab'],['attachments','Photo & document attachments'],['reminders','Reminders & notifications']].map(([key,label])=>`<label class="flex items-center justify-between rounded-xl border border-[var(--color-line)] px-3 py-2.5 text-[11px]"><span>${label}</span><input type="checkbox" class="feature-toggle accent-[#176b55]" data-feature="${key}" ${state.features[key] ? 'checked' : ''}></label>`).join('')}</div></section><section class="rounded-2xl bg-white border border-[var(--color-line)] p-5 lg:col-span-2"><h2 class="m-0 font-heading text-[15px] font-bold">Privacy & reminders</h2><p class="mt-1 text-[10px] on-accent-soft">Your vault is stored locally. Browser alerts are optional; in-app reminders remain available.</p><button id="notificationSettings" class="mt-2 rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] text-[var(--color-primary)] font-semibold">${state.notificationsEnabled ? 'Turn off browser notifications' : 'Enable browser notifications'}</button></section></div>`
   };
 
+  // The ledger rendered every decision at once and had no order but "as stored".
+  // It sorts, filters superseded entries and pages at 50 — a year of meetings is
+  // several hundred rows of innerHTML otherwise.
+  const LEDGER_PAGE = 50;
+  let ledgerShown = LEDGER_PAGE;
+  let ledgerSort = 'newest';
+  let ledgerHideSuperseded = false;
+
+  function ledgerOrder() {
+    const rows = state.decisions.map((decision, index) => ({ decision, index }));
+    const filtered = ledgerHideSuperseded
+      ? rows.filter(item => item.decision[2] !== 'Superseded')
+      : rows;
+    const sorted = filtered.slice();
+    if (ledgerSort === 'status') {
+      sorted.sort((a, b) => String(a.decision[2]).localeCompare(String(b.decision[2])) || b.index - a.index);
+    } else if (ledgerSort === 'review') {
+      const due = item => {
+        const meta = item.decision[6] && typeof item.decision[6] === 'object' ? item.decision[6] : {};
+        return meta.reviewDue || '9999-12-31';
+      };
+      sorted.sort((a, b) => String(due(a)).localeCompare(String(due(b))) || b.index - a.index);
+    }
+    return sorted;
+  }
+
   function renderLedger() {
     const box = $('#ledgerRows');
     if (!box) return;
+    const order = ledgerOrder();
+    const shown = order.slice(0, ledgerShown);
     const count = $('#decisionCount');
-    if (count) count.textContent = `${state.decisions.length} decisions · newest first`;
-    box.innerHTML = state.decisions.map((d, i) => `<article class="ledger-item p-5 border-b border-[var(--color-line)] hover:bg-[var(--color-accent)] cursor-pointer" role="button" tabindex="0" data-index="${i}"><div class="flex gap-3"><span class="font-mono text-[10px] text-[var(--color-primary)] mt-1 shrink-0">${escapeHTML(d[0])}</span><div class="flex-1"><div class="flex flex-wrap items-center gap-2"><h3 class="text-[13px] font-semibold m-0">${escapeHTML(d[1])}</h3><span class="text-[9px] px-1.5 py-[3px] rounded-full bg-[var(--color-accent)] on-accent">${escapeHTML(d[2])}</span></div><p class="text-[11px] on-accent-soft mt-1.5 mb-0">${escapeHTML(d[5])}</p><div class="text-[9px] on-accent-soft mt-2">${escapeHTML(d[3])} · ${escapeHTML(state.profileName || 'You')} · From ${escapeHTML(d[4])}${d[6] && d[6].supersededBy ? ` · replaced by ${escapeHTML(d[6].supersededBy)}` : ''}${d[6] && d[6].supersedes ? ` · replaces ${escapeHTML(d[6].supersedes)}` : ''}</div></div><span class="on-accent-soft">›</span></div></article>`).join('') || '<p class="p-5 text-[12px] on-accent-soft">No decisions yet. Log the first one to start your ledger.</p>';
+    if (count) {
+      const label = ledgerSort === 'status' ? 'by status' : ledgerSort === 'review' ? 'by review date' : 'newest first';
+      const hidden = order.length < state.decisions.length ? ` · ${state.decisions.length - order.length} hidden` : '';
+      count.textContent = `${order.length} decision${order.length === 1 ? '' : 's'} · ${label}${hidden}`;
+    }
+    const sortSelect = $('#ledgerSort');
+    if (sortSelect) sortSelect.value = ledgerSort;
+    const hideToggle = $('#ledgerHideSuperseded');
+    if (hideToggle) hideToggle.checked = ledgerHideSuperseded;
+    const proposed = state.decisions.filter(decision => decision[2] === 'Proposed').length;
+    const bulkAccept = $('#ledgerAcceptAll');
+    if (bulkAccept) {
+      bulkAccept.textContent = proposed ? `Accept ${proposed} proposed` : 'Nothing proposed';
+      bulkAccept.disabled = proposed === 0;
+    }
+    const more = $('#ledgerMore');
+    if (more) {
+      more.hidden = order.length <= ledgerShown;
+      more.textContent = `Show ${Math.min(LEDGER_PAGE, order.length - ledgerShown)} more of ${order.length}`;
+    }
+    box.innerHTML = shown.map(({ decision: d, index: i }) => `<article class="ledger-item p-5 border-b border-[var(--color-line)] hover:bg-[var(--color-accent)] cursor-pointer" role="button" tabindex="0" data-index="${i}"><div class="flex gap-3"><span class="font-mono text-[10px] text-[var(--color-primary)] mt-1 shrink-0">${escapeHTML(d[0])}</span><div class="flex-1"><div class="flex flex-wrap items-center gap-2"><h3 class="text-[13px] font-semibold m-0">${escapeHTML(d[1])}</h3><span class="text-[9px] px-1.5 py-[3px] rounded-full bg-[var(--color-accent)] on-accent">${escapeHTML(d[2])}</span></div><p class="text-[11px] on-accent-soft mt-1.5 mb-0">${escapeHTML(d[5])}</p><div class="text-[9px] on-accent-soft mt-2">${escapeHTML(d[3])} · ${escapeHTML(state.profileName || 'You')} · From ${escapeHTML(d[4])}${d[6] && d[6].supersededBy ? ` · replaced by ${escapeHTML(d[6].supersededBy)}` : ''}${d[6] && d[6].supersedes ? ` · replaces ${escapeHTML(d[6].supersedes)}` : ''}</div></div><span class="on-accent-soft">›</span></div></article>`).join('') || '<p class="p-5 text-[12px] on-accent-soft">No decisions yet. Log the first one to start your ledger.</p>';
     $$('.ledger-item', box).forEach(row => {
       row.onclick = () => decisionDetail(Number(row.dataset.index));
       row.onkeydown = event => {
@@ -842,6 +935,25 @@
       };
     });
     $('#newDecision')?.addEventListener('click', newDecision);
+    $('#ledgerMore')?.addEventListener('click', () => { ledgerShown += LEDGER_PAGE; renderLedger(); });
+    $('#ledgerSort')?.addEventListener('change', event => { ledgerSort = event.target.value; ledgerShown = LEDGER_PAGE; renderLedger(); });
+    $('#ledgerHideSuperseded')?.addEventListener('change', event => { ledgerHideSuperseded = event.target.checked; ledgerShown = LEDGER_PAGE; renderLedger(); });
+    $('#ledgerAcceptAll')?.addEventListener('click', acceptAllProposals);
+  }
+
+  function acceptAllProposals() {
+    const proposals = state.decisions.filter(decision => decision[2] === 'Proposed');
+    if (!proposals.length) {
+      notify('Nothing is waiting to be accepted.');
+      return;
+    }
+    remember(`Accepted ${proposals.length} proposed decision${proposals.length === 1 ? '' : 's'}`);
+    proposals.forEach(decision => { decision[2] = 'Accepted'; });
+    save();
+    renderLedger();
+    renderStats();
+    renderRadar();
+    notify(`${proposals.length} decision${proposals.length === 1 ? '' : 's'} accepted.`, { action: 'Undo', onAction: applyUndo });
   }
 
   function decisionDetail(i) {
@@ -1190,7 +1302,7 @@
   function bindVaultBackup() {
     const section = document.createElement('section');
     section.className = 'rounded-2xl bg-white border border-[var(--color-line)] p-5 lg:col-span-2';
-    section.innerHTML = '<h2 class="m-0 font-heading text-[15px] font-bold">Vault backup</h2><p class="mt-1 text-[10px] on-accent-soft">Export or restore your notes, decisions, tasks, and preferences. Attachments are stored separately in this browser and are not included.</p><div class="mt-3 flex flex-wrap gap-2"><button id="exportVault" type="button" class="rounded-lg bg-[var(--color-primary)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary-contrast)]">Download backup</button><button id="importVault" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Restore backup</button><input id="vaultBackupFile" type="file" accept="application/json,.json" class="sr-only" aria-label="Choose a TaskMeet backup"></div><div class="mt-4 border-t border-[var(--color-line)] pt-4"><h3 class="m-0 text-[12px] font-semibold">Markdown</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">One .md file per decision and per note, plus a tasks and reminders index, with the structured fields in front matter. A ZIP, built on this device.</p><div class="flex flex-wrap gap-2"><button id="exportMarkdown" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export Markdown (.zip)</button><button id="exportCsv" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export ledger (.csv)</button><button id="printView" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Print this view</button></div></div><div class="mt-4 border-t border-[var(--color-line)] pt-4"><h3 class="m-0 text-[12px] font-semibold">Calendar</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">Open reminders and decision review dates as an .ics file. Import it into Google Calendar, Apple Calendar, or Outlook — the file is built on this device.</p><div class="flex flex-wrap gap-2"><button id="exportCalendar" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export calendar (.ics)</button><button id="importCalendar" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Import calendar (.ics)</button><input id="calendarFile" type="file" accept="text/calendar,.ics" class="sr-only" aria-label="Choose a calendar file to import"><button id="installApp" type="button" hidden class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Install as an app</button></div><p id="offlineStatus" class="mt-2 mb-0 text-[10px] on-accent-soft"></p><p id="storageUsage" class="mt-1 mb-0 text-[10px] on-accent-soft"></p></div>';
+    section.innerHTML = '<h2 class="m-0 font-heading text-[15px] font-bold">Vault backup</h2><p class="mt-1 text-[10px] on-accent-soft">Export or restore your notes, decisions, tasks, and preferences. Attachments are stored separately in this browser and are not included.</p><div class="mt-3 flex flex-wrap gap-2"><button id="exportVault" type="button" class="rounded-lg bg-[var(--color-primary)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary-contrast)]">Download backup</button><button id="importVault" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Restore backup</button><label class="flex items-center gap-2 rounded-lg border border-[var(--color-line)] px-3 py-2 text-[10px] font-semibold on-accent-soft"><input id="backupIncludeFiles" type="checkbox" class="accent-[var(--color-primary)]">Include attachment files (.zip)</label><input id="vaultBackupFile" type="file" accept="application/json,.json,application/zip,.zip" class="sr-only" aria-label="Choose a TaskMeet backup"></div><div class="mt-4 border-t border-[var(--color-line)] pt-4"><h3 class="m-0 text-[12px] font-semibold">Markdown</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">One .md file per decision and per note, plus a tasks and reminders index, with the structured fields in front matter. A ZIP, built on this device.</p><div class="flex flex-wrap gap-2"><button id="exportMarkdown" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export Markdown (.zip)</button><button id="exportCsv" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export ledger (.csv)</button><button id="printView" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Print this view</button></div></div><div class="mt-4 border-t border-[var(--color-line)] pt-4"><h3 class="m-0 text-[12px] font-semibold">Calendar</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">Open reminders and decision review dates as an .ics file. Import it into Google Calendar, Apple Calendar, or Outlook — the file is built on this device.</p><div class="flex flex-wrap gap-2"><button id="exportCalendar" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export calendar (.ics)</button><button id="importCalendar" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Import calendar (.ics)</button><input id="calendarFile" type="file" accept="text/calendar,.ics" class="sr-only" aria-label="Choose a calendar file to import"><button id="installApp" type="button" hidden class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Install as an app</button></div><p id="offlineStatus" class="mt-2 mb-0 text-[10px] on-accent-soft"></p><p id="storageUsage" class="mt-1 mb-0 text-[10px] on-accent-soft"></p></div>';
     const settingsGrid = $('#alternateView .max-w-\\[820px\\]');
     if (!settingsGrid || $('#exportVault')) return;
     settingsGrid.append(section);
@@ -1238,8 +1350,16 @@
       const file = event.target.files?.[0];
       if (!file) return;
       try {
-        if (file.size > 10_000_000) throw new Error('That backup is larger than 10 MB.');
-        const backup = JSON.parse(await file.text());
+        if (file.size > 40_000_000) throw new Error('That backup is larger than 40 MB.');
+        let backup;
+        let mediaRecords = [];
+        if (/\.zip$/i.test(file.name) || file.type === 'application/zip') {
+          const restored = await restoreFromZip(file);
+          backup = restored.backup;
+          mediaRecords = restored.records;
+        } else {
+          backup = JSON.parse(await file.text());
+        }
         const data = backup?.data;
         if (backup?.format !== 'taskmeet-vault' || backup.version !== 1 || !data || typeof data !== 'object' || Array.isArray(data) || !Array.isArray(data.decisions) || !Array.isArray(data.tasks) || !Array.isArray(data.inbox) || !Array.isArray(data.reminders)) {
           throw new Error('This file does not look like a valid TaskMeet backup.');
@@ -1250,6 +1370,13 @@
         try {
           sessionStorage.setItem('taskmeet-pre-restore', JSON.stringify(state));
         } catch (_) { /* No undo across the reload if session storage is full. */ }
+        if (mediaRecords.length) {
+          try {
+            await putStoryMediaBatch(mediaRecords);
+          } catch (_) {
+            notify('The vault was restored but some attachment files could not be written back.');
+          }
+        }
         localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
         location.reload();
       } catch (error) {

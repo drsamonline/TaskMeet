@@ -1,0 +1,24 @@
+name: Feature request
+description: Something TaskMeet should do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What you were trying to do when it got in the way
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you have in mind
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: Constraints
+      description: TaskMeet runs with no server, no account and no network calls.
+      options:
+        - label: This can work offline
+        - label: This needs no account
+        - label: This needs no new runtime dependency
