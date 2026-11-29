@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.5.2 — 29 November 2026
+
+### Fixed
+
+- **A symlink was committed as `node_modules`**, pointing at
+  `/scratch/work/build/node_modules` — a path on the machine that made it. GitHub
+  Pages' Jekyll followed the link and died with `No such file or directory @
+  rb_check_realpath_internal - /github/workspace/node_modules` (run 46227886144,
+  2026-11-29), so the site could not be published. The link is no longer tracked and
+  `.gitignore` now says `node_modules` rather than `node_modules/`, because the
+  trailing slash matches a directory and not a symlink.
+- `tests/test.mjs` now fails if ANY tracked file is a symlink, so the next one is
+  caught before a release tag rather than by the release build.
+
 ## 1.5.1 — 29 November 2026
 
 ### Removed
