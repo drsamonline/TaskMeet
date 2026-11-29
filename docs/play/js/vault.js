@@ -52,5 +52,92 @@
     return { raw: {}, fromLegacy: false, key: null };
   }
 
-  window.TaskMeetVault = { read, VERSION, FIELDS };
+  // ---- schema versions -------------------------------------------------------
+  // v1: the shape the app shipped with. v2: every decision carries a meta object at
+  // index 6, every task carries an id and a repeat field, and the vault records the
+  // version it was written with. Steps are applied in order and are idempotent.
+  const SCHEMA = 2;
+
+  function metaOf(decision) {
+    const meta = decision[6];
+    return meta && typeof meta === 'object' && !Array.isArray(meta) ? meta : {};
+  }
+
+  const STEPS = {
+    1: raw => {
+      // Decisions were arrays of six; a seventh slot holds the metadata object.
+      if (Array.isArray(raw.decisions)) {
+        raw.decisions = raw.decisions.map((decision, index) => {
+          if (!Array.isArray(decision)) return decision;
+          const copy = decision.slice(0, 7);
+          while (copy.length < 6) copy.push('');
+          copy[6] = metaOf(copy);
+          if (!copy[0]) copy[0] = `DR-${String(index + 1).padStart(4, '0')}`;
+          return copy;
+        });
+      }
+      if (Array.isArray(raw.tasks)) {
+        raw.tasks = raw.tasks.map((task, index) => {
+          if (!task || typeof task !== 'object') return task;
+          return { ...task, id: task.id || `task-migrated-${index}`, repeat: task.repeat || '' };
+        });
+      }
+      return raw;
+    }
+  };
+
+  function migrate(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { vault: raw, from: SCHEMA, to: SCHEMA, changed: false };
+    const from = Number.isFinite(Number(raw.schemaVersion)) ? Number(raw.schemaVersion) : 1;
+    if (from > SCHEMA) {
+      // Written by a newer build: do not touch it, and do not pretend to understand it.
+      return { vault: raw, from, to: from, changed: false, ahead: true };
+    }
+    let vault = raw;
+    let changed = false;
+    for (let version = from; version < SCHEMA; version += 1) {
+      const step = STEPS[version];
+      if (!step) continue;
+      vault = step({ ...vault });
+      changed = true;
+    }
+    if (vault.schemaVersion !== SCHEMA) {
+      vault = { ...vault, schemaVersion: SCHEMA };
+      changed = true;
+    }
+    return { vault, from, to: SCHEMA, changed, ahead: false };
+  }
+
+  // ---- merging two vaults ----------------------------------------------------
+  // Used when two tabs both have changes. Union by id, this tab wins on a conflict,
+  // nothing is deleted — a merge that can delete is a merge that loses work.
+  function mergeVaults(mine, theirs) {
+    const result = { ...mine };
+    const report = { decisions: 0, notes: 0, tasks: 0, reminders: 0 };
+    const keyOf = (item, fallback) => {
+      if (Array.isArray(item)) return String(item[0] || '');
+      if (item && typeof item === 'object') return String(item.id || item.uid || '');
+      return fallback;
+    };
+    const mergeList = (field, other, idOf) => {
+      const ours = Array.isArray(result[field]) ? result[field].slice() : [];
+      const seen = new Set(ours.map(item => idOf(item)).filter(Boolean));
+      (Array.isArray(other?.[field]) ? other[field] : []).forEach(item => {
+        const id = idOf(item);
+        if (id && seen.has(id)) return; // this tab's copy stays
+        ours.push(item);
+        if (id) seen.add(id);
+        report[field === 'inbox' ? 'notes' : field] += 1;
+      });
+      result[field] = ours;
+    };
+    mergeList('decisions', theirs, item => keyOf(item, ''));
+    mergeList('inbox', theirs, item => keyOf(item, ''));
+    mergeList('tasks', theirs, item => keyOf(item, ''));
+    mergeList('reminders', theirs, item => keyOf(item, ''));
+    const added = report.decisions + report.notes + report.tasks + report.reminders;
+    return { vault: result, added, report };
+  }
+
+  window.TaskMeetVault = { read, VERSION, FIELDS, SCHEMA, migrate, mergeVaults };
 })();

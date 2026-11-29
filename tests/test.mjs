@@ -160,6 +160,22 @@ test('manifest icons exist and are real PNGs of the declared size', () => {
   assert(maskable.length > 0, 'no maskable icon: Android will letterbox the icon on the home screen');
 });
 
+test('robots.txt and sitemap.xml are valid and point at the real URLs', () => {
+  const robots = fs.readFileSync(path.join(ROOT, 'docs', 'robots.txt'), 'utf8');
+  assert(/Sitemap: https:\/\/drsamonline\.github\.io\/TaskMeet\/sitemap\.xml/.test(robots), 'robots.txt has no sitemap line');
+  const sitemap = fs.readFileSync(path.join(ROOT, 'docs', 'sitemap.xml'), 'utf8');
+  const locations = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(match => match[1]);
+  assert(locations.length >= 2, 'sitemap lists fewer than two pages');
+  locations.forEach(location => assert(location.startsWith('https://drsamonline.github.io/TaskMeet/'), `wrong base: ${location}`));
+  assert(sitemap.trim().endsWith('</urlset>'), 'sitemap is not closed');
+});
+
+test('the ledger count is announced when it changes', () => {
+  assert(/id="decisionCount"[^>]*role="status"[^>]*aria-live="polite"/.test(read('index.html')) ||
+    /id="decisionCount"[^>]*aria-live="polite"/.test(fs.readFileSync(path.join(ROOT, 'docs', 'play', 'js', 'app.js'), 'utf8')),
+    'the ledger count is not a live region');
+});
+
 test('both pages ask the browser to send no referrer', () => {
   const app = read('index.html');
   const landing = fs.readFileSync(path.join(ROOT, 'docs', 'index.html'), 'utf8');
@@ -787,6 +803,76 @@ test('the calendar names the zone its all-day dates are written in', () => {
   assert(match, 'no X-WR-TIMEZONE line');
   assert(match[1].trim() !== '', 'the zone line is empty');
   assert(ICS.localZone().length > 0, 'localZone returned nothing');
+});
+
+/* ---- schema migration ---- */
+test('a version 1 vault gains the meta slot and the version marker', () => {
+  const result = Vault.migrate({ decisions: [['DR-0001', 'Old decision', 'Accepted', 'Mar 10, 2026', 'sync', 'body']], tasks: [{ text: 'no id' }] });
+  assert(result.changed, 'the migration reported no change');
+  assertEqual(result.from, 1, 'from version');
+  assertEqual(result.to, Vault.SCHEMA, 'to version');
+  assertEqual(result.vault.schemaVersion, Vault.SCHEMA, 'schemaVersion not written');
+  assert(result.vault.decisions[0][6] && typeof result.vault.decisions[0][6] === 'object', 'no meta object at index 6');
+  assert(result.vault.tasks[0].id, 'the task did not get an id');
+  assertEqual(result.vault.tasks[0].repeat, '', 'repeat not defaulted');
+});
+
+test('a vault already at the current version is left alone', () => {
+  const current = { schemaVersion: Vault.SCHEMA, decisions: [['DR-1', 't', 'Accepted', 'd', 's', 'b', {}]], tasks: [], inbox: [], reminders: [] };
+  const result = Vault.migrate(JSON.parse(JSON.stringify(current)));
+  assertEqual(result.changed, false, 'it claimed to change a current vault');
+  assertEqual(result.vault.schemaVersion, Vault.SCHEMA, 'version');
+});
+
+test('a vault from a newer build is not touched', () => {
+  const future = { schemaVersion: Vault.SCHEMA + 5, decisions: [['DR-1', 't', 'Accepted', 'd', 's', 'b', { future: true }]] };
+  const result = Vault.migrate(future);
+  assert(result.ahead, 'it did not report being behind');
+  assertEqual(result.changed, false, 'it changed a newer vault');
+  assertEqual(result.vault.decisions[0][6].future, true, 'the newer vault was rewritten');
+});
+
+test('migration is idempotent', () => {
+  const once = Vault.migrate({ decisions: [['DR-1', 't', 'Accepted', 'd', 's', 'b']] }).vault;
+  const twice = Vault.migrate(JSON.parse(JSON.stringify(once)));
+  assertEqual(twice.changed, false, 'a second pass reported a change');
+});
+
+test('migrating junk does not throw', () => {
+  [null, undefined, [], 'text', 42].forEach(value => {
+    const result = Vault.migrate(value);
+    assert(result && typeof result === 'object', `threw or returned nothing for ${JSON.stringify(value)}`);
+  });
+});
+
+/* ---- merging two vaults ---- */
+test('a merge adds what the other vault has and keeps ours on a conflict', () => {
+  const mine = { decisions: [['DR-1', 'Mine', 'Accepted', 'd', 's', 'b', {}]], tasks: [{ id: 't1', text: 'mine' }], inbox: [], reminders: [] };
+  const theirs = { decisions: [['DR-1', 'Theirs', 'Accepted', 'd', 's', 'b', {}], ['DR-2', 'New', 'Proposed', 'd', 's', 'b', {}]], tasks: [{ id: 't1', text: 'theirs' }, { id: 't2', text: 'new' }], inbox: [{ id: 'n1', text: 'note' }], reminders: [] };
+  const { vault, added, report } = Vault.mergeVaults(mine, theirs);
+  assertEqual(vault.decisions.length, 2, 'decision count');
+  assertEqual(vault.decisions[0][1], 'Mine', 'our copy did not win');
+  assertEqual(vault.tasks.length, 2, 'task count');
+  assertEqual(vault.tasks[0].text, 'mine', 'our task did not win');
+  assertEqual(vault.inbox.length, 1, 'note not merged');
+  assertEqual(added, 3, 'added count');
+  assertEqual(report.decisions, 1, 'decision report');
+});
+
+test('a merge never deletes anything of ours', () => {
+  const mine = { decisions: [['DR-1', 'a', 'Accepted', 'd', 's', 'b', {}], ['DR-2', 'b', 'Accepted', 'd', 's', 'b', {}]], tasks: [], inbox: [], reminders: [] };
+  const theirs = { decisions: [], tasks: [], inbox: [], reminders: [] };
+  const { vault, added } = Vault.mergeVaults(mine, theirs);
+  assertEqual(vault.decisions.length, 2, 'a decision went missing');
+  assertEqual(added, 0, 'it claimed to add something');
+});
+
+test('a merge tolerates a malformed other vault', () => {
+  const mine = { decisions: [['DR-1', 'a', 'Accepted', 'd', 's', 'b', {}]], tasks: [], inbox: [], reminders: [] };
+  [null, {}, { decisions: 'nope' }].forEach(theirs => {
+    const { vault } = Vault.mergeVaults(mine, theirs);
+    assertEqual(vault.decisions.length, 1, 'our vault was damaged');
+  });
 });
 
 /* ------------------------------------------------------------------ */

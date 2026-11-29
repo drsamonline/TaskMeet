@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.9.0 — 29 November 2026
+
+Ninth batch: the vault has a schema version and a migration path, two tabs can
+merge instead of fighting, and CI now refuses a version that is not described.
+
+### Added
+
+- **A schema version and a migration step.** The vault records `schemaVersion`;
+  loading a version 1 vault fills the decision metadata slot, gives tasks an id and a
+  repeat field, and says so once. A vault written by a newer build is left untouched
+  and reported, never rewritten.
+- **A real merge between tabs.** When both tabs have changes, the app offers *Keep
+  this tab*, *Take the other tab*, or *Merge both* — a union by id where this tab
+  wins on a conflict, so a merge can add but never delete. The dialog says how many
+  records a merge would add before it runs.
+- **The Done filter is an archive**: grouped by month, newest completion first, with
+  the completion date on each row. Completing a task now records `completedAt`.
+- `docs/robots.txt` and `docs/sitemap.xml`.
+- The ledger's count is a live region, so a screen reader hears it change.
+
+### Changed
+
+- CI fails when `VERSION` has no `CHANGELOG` section, or when `VERSION`,
+  `MANIFEST.json` and `package.json` disagree. The release workflow refuses a tag
+  that does not match `VERSION`.
+
+### Verified
+
+- `node tests/test.mjs` — 87 checks (10 new: migration, merge, robots/sitemap, live region).
+- `node scripts/smoke.mjs` — 73 checks (1 new: the Done archive).
+
 ## 1.8.0 — 29 November 2026
 
 Eighth batch: search gained a query language for dates and state, the calendar says

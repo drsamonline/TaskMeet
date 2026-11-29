@@ -1,0 +1,5 @@
+# TaskMeet — a static, offline app. Nothing here needs a crawler.
+User-agent: *
+Allow: /
+
+Sitemap: https://drsamonline.github.io/TaskMeet/sitemap.xml

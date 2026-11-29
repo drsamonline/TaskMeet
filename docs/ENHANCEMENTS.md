@@ -17,7 +17,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | A4 | Confirm-before-destroy on vault restore shows a diff (what will be lost) | Restore replaced everything behind a single `confirm()`; it now shows both sides first | S | Low | P2 | done |
 | A5 | Migrate IndexedDB database name `daydoc-visual-story` → `taskmeet-media` with a copy step | Legacy name is a migration hazard and leaks the old product name to DevTools users | M | Med | P2 | open |
 | A6 | Attachments: orphan sweep on load (metadata without a blob, blob without metadata) | Half-deleted records accumulate silently | S | Low | P2 | open |
-| A7 | Schema version field in the vault with forward/backward migration tests | The state shape has drifted once already (decisions `[6]` meta) | M | Med | P2 | open |
+| A7 | Schema version field with a migration path and tests | The shape had drifted once already; a version 1 vault is now upgraded on load and a newer one is left alone | M | Med | P2 | done |
 | A8 | Guard `JSON.parse` of localStorage against a partial write (checksum) | A truncated write today throws and resets to sample data | S | Low | P3 | open |
 
 ## B. Offline and PWA
@@ -61,7 +61,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | E1 | Supersede chain view (DR-0015 → DR-0018, what replaced what) | The status said "Superseded" without naming the successor | M | Med | P1 | done |
 | E2 | Overdue check-in badge on the Today view | The Today card now counts overdue reviews and entries marked as needing attention | S | Low | P1 | done |
 | E3 | Export a decision thread as Markdown with its evidence inline | Current export was `.txt` and dropped attachment names | S | Low | P1 | done |
-| E4 | Decision ID allocation safe across two open tabs | Two tabs could mint the same DR number, and a second tab's write only produced a reload notice; ids are safe and an idle tab now adopts the other's write | M | Med | P1 | done |
+| E4 | Cross-tab merge: ids are safe across tabs, an idle tab adopts, and two changed tabs merge add-only with a preview | Two tabs could mint the same DR number, a second tab's write only produced a reload notice, and a reload threw away the tab you were not looking at | M | Med | P1 | done |
 | E5 | Sort the ledger (newest, status, review date) and hide superseded | Newest-first was the only order | S | Low | P2 | done |
 | E6 | Bulk accept of every proposal, with undo | Accepting was one at a time | M | Med | P3 | done |
 
@@ -73,7 +73,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | F2 | Owner field with a suggestions list from past entries | Owner is typed fresh every time | S | Low | P1 | open |
 | F3 | Drag to reorder the Today list; order persists | Order is insertion order | M | Med | P2 | open |
 | F4 | Recurring tasks (weekly review, monthly check-in) | The app's own cadence is weekly and nothing repeated | M | Med | P2 | done |
-| F5 | Completed-task archive view with a date filter | Done tasks vanish from view entirely | S | Low | P2 | open |
+| F5 | Completed-task archive grouped by month with the completion date | Done tasks vanished from view | S | Low | P2 | done |
 | F6 | Waiting-on board (group by person) | `waitingOn` is captured but never grouped | M | Med | P3 | open |
 
 ## G. Reminders and calendar
@@ -104,7 +104,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | I1 | Automated axe-core audit in the smoke test | Contrast was measured; structure, labels and roles were not. Now WCAG A/AA on six views, night theme and landing | S | Low | P1 | done |
 | I2 | Focus moves to the view heading on navigation | Keyboard users landed wherever focus was | S | Low | P1 | done |
 | I3 | `aria-current="page"` on the active sidebar link | The active state was visual only | S | Low | P1 | done |
-| I4 | Live-region announcement of search result counts | Screen readers got no feedback while typing | S | Low | P2 | done |
+| I4 | Live regions for the search result count and the ledger count | Screen readers got no feedback while typing or filtering | S | Low | P2 | done |
 | I5 | Respect `prefers-reduced-motion` on view transitions | `view-enter` ignored it | S | Low | P2 | done |
 | I6 | Full keyboard path through ledger rows (Enter to open) | Rows were `div`s with click handlers | S | Low | P1 | done |
 | I7 | 200% zoom and 320 px width re-check | 320 px is now in the browser suite; 200% zoom is not | S | Low | P2 | done |
@@ -163,7 +163,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | N3 | Screenshot set per view, captured by `npm run screenshots` | The README showed one frame | S | Low | P2 | done |
 | N4 | `TERMS.md` if the app is ever offered commercially | Licence is noncommercial today | S | Low | P3 | open |
 | N5 | Architecture note: how the modules fit (app, lens, search, ics, pwa) | The core file was 1,400 lines with no map; `docs/ARCHITECTURE.md` now carries modules, state, storage and the invariants | M | Low | P2 | done |
-| N6 | Keep CHANGELOG entries per release tag | One entry today | S | Low | P2 | open |
+| N6 | CI refuses a version with no CHANGELOG section, or a tag that disagrees with VERSION | A release could ship with no description | S | Low | P2 | done |
 
 ## O. Distribution and platform
 
@@ -174,7 +174,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | O3 | Publish to a second host (Netlify) as a mirror | Dropped by decision on 29 Nov 2026: GitHub Pages only. Nothing else hosts this app | S | Low | P3 | cancelled |
 | O4 | Windows `.exe` / Android `.apk` wrappers like `conqueror-os` | Sibling repos ship them; home-screen install covers most of the need | L | High | P3 | open |
 | O5 | Release artifact: the app zip attached to every tag, notes taken from CHANGELOG | The package is attached by `release.yml`, and `scripts/changelog.mjs` supplies the notes so a release is described once | S | Low | P1 | done |
-| O6 | `robots.txt` and `sitemap.xml` | Nothing indexes the landing page deliberately | S | Low | P3 | open |
+| O6 | `robots.txt` and `sitemap.xml` | Nothing indexed the landing page | S | Low | P3 | done |
 
 ## P. Speculative
 
@@ -196,6 +196,6 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | **Total** | **98** |
 | Blocked on a human | 3 (I8 screen reader, O1 Pages, O2 repo metadata) |
 | Cancelled | 1 (O3 second host — GitHub Pages only) |
-| Done | 50 (A0, A1, A2, A3, A4, B6, C1, C2, C3, D1, D2, D4, E1, E2, E3, E4, E5, E6, F1, F4, G1, G2, G3, G4, H2, H3, H4, I1, I2, I3, I4, I5, I6, I7, J1, J2, K2, K8, L2, L3, M1, M2, M5, M6, N1, N2, N3, N5, O5) |
+| Done | 56 (A0, A1, A2, A3, A4, A7, B6, C1, C2, C3, D1, D2, D4, E1, E2, E3, E4, E5, E6, F1, F4, F5, G1, G2, G3, G4, H2, H3, H4, I1, I2, I3, I4, I5, I6, I7, J1, J2, K2, K8, L2, L3, M1, M2, M5, M6, N1, N2, N3, N5, N6, O5, O6) |
 
 Counted from this file, not estimated: every row whose first cell matches `[A-P]<n>`. Re-run the count after editing.

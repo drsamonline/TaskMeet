@@ -21,6 +21,15 @@ jobs:
       - name: Check the app before packaging it
         run: node tests/test.mjs
 
+      - name: The tag matches VERSION
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          version=$(cat VERSION)
+          if [ "$tag" != "$version" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match VERSION (${version})."
+            exit 1
+          fi
+
       - name: Build the package
         run: node scripts/pack.mjs
 

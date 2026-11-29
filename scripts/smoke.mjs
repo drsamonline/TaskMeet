@@ -313,6 +313,35 @@ try {
   });
   check('completing a repeating task creates the next one', spawned && afterComplete.copies === 2 && afterComplete.open === 1 && afterComplete.repeatKept && afterComplete.dueLater, JSON.stringify(afterComplete));
 
+  // ---- the Done filter reads as an archive, grouped by month
+  await tap(page, '.sidebar-link[data-view="Today"]');
+  await page.evaluate(() => {
+    const stored = JSON.parse(localStorage.getItem('taskmeet-vault-v1'));
+    stored.tasks = [
+      { id: 'a1', text: 'Finished this week', done: true, completedAt: new Date().toISOString() },
+      { id: 'a2', text: 'Finished last month', done: true, completedAt: new Date(Date.now() - 40 * 86400000).toISOString() },
+      { id: 'a3', text: 'Still open', done: false }
+    ];
+    localStorage.setItem('taskmeet-vault-v1', JSON.stringify(stored));
+  });
+  await page.reload({ waitUntil: 'load' });
+  await new Promise(resolve => setTimeout(resolve, 800));
+  await page.evaluate(() => {
+    document.querySelector('#skipWelcome')?.click();
+    document.querySelector('.task-filter[data-task-filter="done"]')?.click();
+  });
+  await new Promise(resolve => setTimeout(resolve, 500));
+  const archive = await page.evaluate(() => {
+    const list = document.querySelector('#taskList');
+    return {
+      // the month headings carry the archive class, not a Tailwind selector
+      months: list.querySelectorAll('.archive-month').length,
+      rows: list.querySelectorAll('input[type="checkbox"]').length,
+      showsCompleted: /Completed /.test(list.textContent)
+    };
+  });
+  check('the Done filter groups by month and shows the completion date', archive.months >= 2 && archive.rows === 2 && archive.showsCompleted, JSON.stringify(archive));
+
   // ---- a calendar file imports as reminders
   const icsFile = path.join(ROOT, '.tmp-import.ics');
   fs.writeFileSync(icsFile, [

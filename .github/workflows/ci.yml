@@ -23,6 +23,20 @@ jobs:
       - name: Tests
         run: node tests/test.mjs
 
+      - name: The changelog describes this version
+        run: node scripts/changelog.mjs > /dev/null
+
+      - name: VERSION, MANIFEST and package.json agree
+        run: |
+          version=$(cat VERSION)
+          manifest=$(jq -r .version MANIFEST.json)
+          package=$(jq -r .version package.json)
+          echo "VERSION=$version MANIFEST=$manifest package.json=$package"
+          if [ "$version" != "$manifest" ] || [ "$version" != "$package" ]; then
+            echo "::error::VERSION ($version), MANIFEST.json ($manifest) and package.json ($package) disagree."
+            exit 1
+          fi
+
       - name: Stylesheet is not stale
         run: |
           npm install --no-audit --no-fund --silent tailwindcss@3.4.17

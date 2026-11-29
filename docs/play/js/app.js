@@ -48,8 +48,16 @@
     ? window.TaskMeetVault.read(localStorage, STORAGE_KEY, LEGACY_STORAGE_KEY)
     : { raw: {}, fromLegacy: false };
   let state;
+  let migration = { changed: false, from: null, to: null, ahead: false };
   try {
-    state = { ...initialState, ...vaultRead.raw };
+    const merged = { ...initialState, ...vaultRead.raw };
+    if (window.TaskMeetVault?.migrate) {
+      const result = window.TaskMeetVault.migrate(merged);
+      state = result.vault;
+      migration = result;
+    } else {
+      state = merged;
+    }
   } catch (_) {
     state = { ...initialState };
   }
@@ -118,6 +126,7 @@
     renderStats();
     renderDecisionList();
     try {
+      state.schemaVersion = window.TaskMeetVault?.SCHEMA || 2;
       const payload = JSON.stringify(state);
       localStorage.setItem(STORAGE_KEY, payload);
       localStorage.setItem(LEGACY_STORAGE_KEY, payload);
@@ -196,6 +205,46 @@
     renderRadar();
     renderDecisionConnection();
     renderNotificationBadge();
+  }
+
+  // Two tabs, both changed. The merge is a union by id with this tab winning, so it
+  // cannot delete anything; the dialog says what it would add before it runs.
+  function offerMerge(theirs) {
+    const summary = vault => (window.TaskMeetFormat ? window.TaskMeetFormat.summarise(vault) : { decisions: 0, notes: 0, tasks: 0, reminders: 0, attachments: 0 });
+    const mine = summary(state);
+    const other = summary(theirs);
+    const preview = window.TaskMeetVault?.mergeVaults ? window.TaskMeetVault.mergeVaults(state, theirs) : null;
+    const row = (label, a, b) => `<tr><td class="py-1 pr-3">${label}</td><td class="py-1 pr-3 text-right font-mono">${a}</td><td class="py-1 text-right font-mono">${b}</td></tr>`;
+    openModal('This vault changed in another tab', `<p class="mt-0 text-[11px] leading-relaxed on-accent-soft">Both copies have changes. A merge adds what the other tab has and keeps yours where they disagree; nothing is deleted.</p><table class="mt-3 w-full text-[11px]"><thead><tr class="on-accent-soft text-[9px] uppercase tracking-wider"><th class="text-left py-1 pr-3">Record</th><th class="text-right py-1 pr-3">This tab</th><th class="text-right py-1">Other tab</th></tr></thead><tbody>${row('Decisions', mine.decisions, other.decisions)}${row('Notes', mine.notes, other.notes)}${row('Follow-ups', mine.tasks, other.tasks)}${row('Reminders', mine.reminders, other.reminders)}</tbody></table>${preview ? `<p class="mt-3 text-[10px] on-accent-soft">Merging would add ${preview.added} record${preview.added === 1 ? '' : 's'}.</p>` : ''}<div class="mt-4 flex flex-wrap justify-end gap-2"><button id="mergeKeepMine" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Keep this tab</button><button id="mergeTakeTheirs" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Take the other tab</button><button id="mergeBoth" type="button" class="rounded-lg bg-[var(--color-primary)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary-contrast)]">Merge both</button></div>`);
+    $('#mergeKeepMine').onclick = () => { closeModal(); notify('Kept this tab. The other tab still has its own copy.'); };
+    $('#mergeTakeTheirs').onclick = () => {
+      closeModal();
+      try {
+        state = JSON.parse(JSON.stringify(theirs));
+        lastSavedPayload = null;
+        searchIndex = null;
+        save();
+        const view = $('#crumb')?.textContent?.trim() || 'Today';
+        bindView(['Today', 'Decisions', 'Inbox', 'Story', 'Search', 'Settings'].includes(view) ? view : 'Today');
+        renderTasks(); renderStats(); renderDecisionList(); renderRadar(); renderNotificationBadge();
+        notify('Took the other tab’s vault.');
+      } catch (_) {
+        notify('That vault could not be read.');
+      }
+    };
+    $('#mergeBoth').onclick = () => {
+      closeModal();
+      if (!preview) { notify('Nothing to merge.'); return; }
+      remember('Merged another tab');
+      state = preview.vault;
+      lastSavedPayload = null;
+      searchIndex = null;
+      save();
+      const view = $('#crumb')?.textContent?.trim() || 'Today';
+      bindView(['Today', 'Decisions', 'Inbox', 'Story', 'Search', 'Settings'].includes(view) ? view : 'Today');
+      renderTasks(); renderStats(); renderDecisionList(); renderRadar(); renderNotificationBadge();
+      notify(`Merged: ${preview.added} record${preview.added === 1 ? '' : 's'} added.`, { action: 'Undo', onAction: applyUndo });
+    };
   }
 
   function applyUndo() {
@@ -879,7 +928,7 @@
   });
 
   const viewContent = {
-         Decisions: `<div class="mb-7"><div class="text-[11px] uppercase tracking-[1.3px] on-accent-soft font-bold mb-2">A record of what you chose</div><h1 class="font-heading text-[32px] tracking-[-1.2px] font-bold m-0">Decision ledger<span class="text-[var(--color-primary)]">.</span></h1><p class="text-[13px] on-accent-soft mt-2">Decisions are first-class. Notes are the evidence.</p></div><div class="rounded-[15px] bg-white border border-[var(--color-line)] overflow-hidden"><div class="px-5 py-4 border-b border-[var(--color-line)] flex items-center justify-between"><div id="decisionCount" class="text-[12px] font-semibold"></div><button id="newDecision" class="rounded-lg bg-[var(--color-primary)] px-3 py-2 text-[10px] font-semibold text-[var(--color-primary-contrast)]">+ Log a decision</button></div><div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-line)] px-5 py-3"><label class="flex items-center gap-2 text-[10px] font-semibold on-accent-soft">Sort<select id="ledgerSort" class="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-[10px]"><option value="newest">Newest first</option><option value="status">By status</option><option value="review">By review date</option></select></label><label class="flex items-center gap-2 text-[10px] font-semibold on-accent-soft"><input id="ledgerHideSuperseded" type="checkbox" class="accent-[var(--color-primary)]">Hide superseded</label><button id="ledgerAcceptAll" type="button" class="rounded-lg border border-[var(--color-line)] px-2.5 py-1.5 text-[10px] font-semibold text-[var(--color-primary)]">Accept proposed</button></div><div id="ledgerRows"></div><div class="px-5 py-3"><button id="ledgerMore" type="button" hidden class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Show more</button></div></div>`,
+         Decisions: `<div class="mb-7"><div class="text-[11px] uppercase tracking-[1.3px] on-accent-soft font-bold mb-2">A record of what you chose</div><h1 class="font-heading text-[32px] tracking-[-1.2px] font-bold m-0">Decision ledger<span class="text-[var(--color-primary)]">.</span></h1><p class="text-[13px] on-accent-soft mt-2">Decisions are first-class. Notes are the evidence.</p></div><div class="rounded-[15px] bg-white border border-[var(--color-line)] overflow-hidden"><div class="px-5 py-4 border-b border-[var(--color-line)] flex items-center justify-between"><div id="decisionCount" role="status" aria-live="polite" class="text-[12px] font-semibold"></div><button id="newDecision" class="rounded-lg bg-[var(--color-primary)] px-3 py-2 text-[10px] font-semibold text-[var(--color-primary-contrast)]">+ Log a decision</button></div><div class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-line)] px-5 py-3"><label class="flex items-center gap-2 text-[10px] font-semibold on-accent-soft">Sort<select id="ledgerSort" class="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-[10px]"><option value="newest">Newest first</option><option value="status">By status</option><option value="review">By review date</option></select></label><label class="flex items-center gap-2 text-[10px] font-semibold on-accent-soft"><input id="ledgerHideSuperseded" type="checkbox" class="accent-[var(--color-primary)]">Hide superseded</label><button id="ledgerAcceptAll" type="button" class="rounded-lg border border-[var(--color-line)] px-2.5 py-1.5 text-[10px] font-semibold text-[var(--color-primary)]">Accept proposed</button></div><div id="ledgerRows"></div><div class="px-5 py-3"><button id="ledgerMore" type="button" hidden class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Show more</button></div></div>`,
     Inbox: `<div class="mb-7"><div class="text-[11px] uppercase tracking-[1.3px] on-accent-soft font-bold mb-2">Unsorted, never forgotten</div><h1 class="font-heading text-[32px] font-bold m-0">Your inbox<span class="text-[var(--color-primary)]">.</span></h1><p class="text-[13px] on-accent-soft mt-2">Captures stay here until you decide where they belong.</p></div><div id="inboxRows" class="rounded-[15px] bg-white border border-[var(--color-line)] p-5"></div><button id="inboxCapture" class="mt-4 rounded-lg bg-[var(--color-primary)] px-4 py-2.5 text-[11px] font-semibold text-[var(--color-primary-contrast)]">+ Quick capture</button>`,
     Projects: `<div class="mb-7"><div class="text-[11px] uppercase tracking-[1.3px] on-accent-soft font-bold mb-2">Work with a shared thread</div><h1 class="font-heading text-[32px] font-bold m-0">Projects<span class="text-[var(--color-primary)]">.</span></h1><p class="text-[13px] on-accent-soft mt-2">Your notes make connections. You decide what becomes a project.</p></div><div class="grid sm:grid-cols-2 gap-4"><div class="rounded-[15px] bg-white border border-[var(--color-line)] p-5"><h2 class="font-heading text-[16px] font-bold m-0">Okta rollout</h2><p class="text-[11px] on-accent-soft mt-1">Customer platform · 12 notes</p><div class="mt-4 pt-3 border-t border-[var(--color-line)] text-[10px] on-accent-soft">1 decision · 3 open tasks</div></div><div class="rounded-[15px] bg-white border border-[var(--color-line)] p-5"><h2 class="font-heading text-[16px] font-bold m-0">Onboarding refresh</h2><p class="text-[11px] on-accent-soft mt-1">Product experience · 8 notes</p><div class="mt-4 pt-3 border-t border-[var(--color-line)] text-[10px] on-accent-soft">2 decisions · 2 open tasks</div></div></div>`,
     People: `<div class="mb-7"><div class="text-[11px] uppercase tracking-[1.3px] on-accent-soft font-bold mb-2">The people behind the work</div><h1 class="font-heading text-[32px] font-bold m-0">People<span class="text-[var(--color-primary)]">.</span></h1><p class="text-[13px] on-accent-soft mt-2">A useful index built from your notes.</p></div><div class="rounded-[15px] bg-white border border-[var(--color-line)] divide-y divide-[#edf0ec]"><div class="p-4"><strong class="text-[12px]">Maya Chen</strong><span class="text-[10px] on-accent-soft ml-2">Security · 9 mentions</span></div><div class="p-4"><strong class="text-[12px]">Jordan Rivera</strong><span class="text-[10px] on-accent-soft ml-2">Customer success · 6 mentions</span></div><div class="p-4"><strong class="text-[12px]">Sam Kim</strong><span class="text-[10px] on-accent-soft ml-2">Product · 4 mentions</span></div></div>`,
@@ -1602,7 +1651,12 @@
   function renderTasks() {
     const list = $('#taskList');
     if (!list) return;
-    const visible = state.tasks.filter(task => taskFilter === 'all' || (taskFilter === 'done' ? task.done : !task.done));
+    const visible = state.tasks
+      .filter(task => taskFilter === 'all' || (taskFilter === 'done' ? task.done : !task.done))
+      .slice()
+      .sort((a, b) => (taskFilter === 'done'
+        ? String(b.completedAt || '').localeCompare(String(a.completedAt || ''))
+        : 0));
     list.replaceChildren();
     const count = $('#taskCount');
     if (count) count.textContent = `${state.tasks.filter(task => !task.done).length} open · ${state.tasks.length} total`;
@@ -1620,10 +1674,25 @@
       list.append(empty);
       return;
     }
+    let lastMonth = '';
     visible.forEach(task => {
+      // The Done filter reads as an archive: month by month, newest first.
+      if (taskFilter === 'done') {
+        const stamp = task.completedAt ? new Date(task.completedAt) : null;
+        const month = stamp && !Number.isNaN(stamp.getTime())
+          ? new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(stamp)
+          : 'Earlier';
+        if (month !== lastMonth) {
+          lastMonth = month;
+          const heading = document.createElement('div');
+          heading.className = 'archive-month mt-4 mb-1 text-[9px] font-bold uppercase tracking-[1.1px] on-accent-soft';
+          heading.textContent = month;
+          list.append(heading);
+        }
+      }
       const row = document.createElement('div');
       row.className = 'flex items-start gap-3 border-b border-[var(--color-line)] py-3.5';
-             row.innerHTML = `<div class="min-w-0 flex-1"><label class="flex items-start gap-3 cursor-pointer"><input type="checkbox" class="mt-1 accent-[#176b55]" ${task.done ? 'checked' : ''}><span class="text-[12px] text-[var(--color-text)]"><span class="task-title"></span>${task.waitingOn ? `<span class="ml-2 rounded-full bg-[var(--color-warn-soft)] px-1.5 py-0.5 text-[9px] text-[var(--color-warn)]">Waiting on ${escapeHTML(task.waitingOn)}</span>` : ''}${task.owner ? `<span class="block mt-1 text-[10px] on-accent-soft">Owner · ${escapeHTML(task.owner)}</span>` : ''}${task.context ? `<span class="block mt-1 text-[10px] on-accent-soft">${escapeHTML(task.context)}</span>` : ''}${task.repeat ? `<span class="block mt-1 text-[10px] text-[var(--color-primary)]">↻ ${escapeHTML(REPEATS[task.repeat] || task.repeat)}</span>` : ''}${task.due ? `<span class="block mt-1 text-[10px] ${!task.done && new Date(task.due).getTime() < Date.now() ? 'font-semibold text-[var(--color-danger)]' : 'on-accent-soft'}">${!task.done && new Date(task.due).getTime() < Date.now() ? 'Overdue' : 'Due'} · ${escapeHTML(new Date(task.due).toLocaleString())}</span>` : ''}</span></label>${attachmentMarkup('task', task.id)}<button type="button" class="toggle-task-waiting mt-2 text-[10px] font-semibold text-[var(--color-primary)]">${task.waitingOn ? 'Clear waiting status' : 'Mark waiting on someone'}</button><button type="button" class="set-task-due mt-2 ml-3 text-[10px] font-semibold text-[var(--color-primary)]">${task.due ? 'Change due date' : 'Set a due date'}</button></div><button type="button" class="remove-task shrink-0 text-[10px] on-accent-soft hover:text-red-600" aria-label="Remove task">×</button>`;
+             row.innerHTML = `<div class="min-w-0 flex-1"><label class="flex items-start gap-3 cursor-pointer"><input type="checkbox" class="mt-1 accent-[#176b55]" ${task.done ? 'checked' : ''}><span class="text-[12px] text-[var(--color-text)]"><span class="task-title"></span>${task.waitingOn ? `<span class="ml-2 rounded-full bg-[var(--color-warn-soft)] px-1.5 py-0.5 text-[9px] text-[var(--color-warn)]">Waiting on ${escapeHTML(task.waitingOn)}</span>` : ''}${task.owner ? `<span class="block mt-1 text-[10px] on-accent-soft">Owner · ${escapeHTML(task.owner)}</span>` : ''}${task.context ? `<span class="block mt-1 text-[10px] on-accent-soft">${escapeHTML(task.context)}</span>` : ''}${task.repeat ? `<span class="block mt-1 text-[10px] text-[var(--color-primary)]">↻ ${escapeHTML(REPEATS[task.repeat] || task.repeat)}</span>` : ''}${task.done && task.completedAt ? `<span class="block mt-1 text-[10px] on-accent-soft">Completed ${escapeHTML(new Date(task.completedAt).toLocaleDateString())}</span>` : ''}${task.due ? `<span class="block mt-1 text-[10px] ${!task.done && new Date(task.due).getTime() < Date.now() ? 'font-semibold text-[var(--color-danger)]' : 'on-accent-soft'}">${!task.done && new Date(task.due).getTime() < Date.now() ? 'Overdue' : 'Due'} · ${escapeHTML(new Date(task.due).toLocaleString())}</span>` : ''}</span></label>${attachmentMarkup('task', task.id)}<button type="button" class="toggle-task-waiting mt-2 text-[10px] font-semibold text-[var(--color-primary)]">${task.waitingOn ? 'Clear waiting status' : 'Mark waiting on someone'}</button><button type="button" class="set-task-due mt-2 ml-3 text-[10px] font-semibold text-[var(--color-primary)]">${task.due ? 'Change due date' : 'Set a due date'}</button></div><button type="button" class="remove-task shrink-0 text-[10px] on-accent-soft hover:text-red-600" aria-label="Remove task">×</button>`;
       $('.task-title', row).textContent = task.text || 'Untitled task';
               if (task.done) $('.task-title', row).classList.add('line-through', 'opacity-60');
        $('input', row).onchange = event => {
@@ -1632,6 +1701,8 @@
          state.reminders.forEach(reminder => {
            if (reminder.taskId === task.id) reminder.done = task.done;
          });
+         if (task.done) task.completedAt = new Date().toISOString();
+         else delete task.completedAt;
          let spawned = null;
          if (task.done && task.repeat) spawned = spawnNextOccurrence(task);
          save(); renderTasks(); renderRadar(); renderDecisionConnection(); renderNotificationBadge();
@@ -2225,11 +2296,25 @@
       }
       return;
     }
-    notify('This vault changed in another tab. This tab has unsaved changes.', { action: 'Reload', onAction: () => window.location.reload() });
+    // Both sides have changes: offer a merge rather than a reload, because a
+    // reload throws away whichever tab the person is not looking at.
+    let theirs = null;
+    try {
+      theirs = JSON.parse(event.newValue);
+    } catch (_) {
+      notify('This vault changed in another tab and could not be read.', { action: 'Reload', onAction: () => window.location.reload() });
+      return;
+    }
+    offerMerge(theirs);
   });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) checkReminders();
   });
+  if (migration.changed && migration.from) {
+    notify(`Vault upgraded from schema ${migration.from} to ${migration.to}.`, { system: false });
+  } else if (migration.ahead) {
+    notify('This vault was written by a newer build of TaskMeet. Nothing was changed.');
+  }
   applyDeepLink();
   offerRestoreUndo();
   warmSearchIndex();
