@@ -145,5 +145,57 @@
     return { text, eventCount: events.length, filename };
   }
 
-  window.TaskMeetICS = { build, eventsFrom, escapeText, fold };
+  // Reading a calendar back in. Exported reminders were one-way; this closes the
+  // loop so an .ics from any calendar can become reminders here.
+  function unfold(text) {
+    return String(text || '').replace(/\r\n[ \t]/g, '').replace(/\n[ \t]/g, '').split(/\r?\n/);
+  }
+
+  function unescapeText(value) {
+    return String(value == null ? '' : value)
+      .replace(/\\n/gi, '\n')
+      .replace(/\\,/g, ',')
+      .replace(/\\;/g, ';')
+      .replace(/\\\\/g, '\\');
+  }
+
+  function parse(text) {
+    const lines = unfold(text);
+    const events = [];
+    let current = null;
+    lines.forEach(line => {
+      if (/^BEGIN:VEVENT$/i.test(line)) { current = {}; return; }
+      if (/^END:VEVENT$/i.test(line)) {
+        if (current) events.push(current);
+        current = null;
+        return;
+      }
+      if (!current) return;
+      const match = line.match(/^([A-Za-z-]+)(;[^:]*)?:(.*)$/);
+      if (!match) return;
+      const key = match[1].toUpperCase();
+      const value = match[3];
+      if (key === 'UID') current.uid = value.trim();
+      else if (key === 'SUMMARY') current.summary = unescapeText(value).trim();
+      else if (key === 'DESCRIPTION') current.description = unescapeText(value).trim();
+      else if (key === 'DTSTART') current.start = parseDate(value);
+      else if (key === 'DTEND') current.end = parseDate(value);
+    });
+    return events.filter(event => event.summary || event.start);
+  }
+
+  function parseDate(value) {
+    const raw = String(value || '').trim();
+    if (!raw) return null;
+    // 20261205T093000Z, 20261205T093000, or 20261205 (all-day)
+    const match = raw.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/);
+    if (!match) return null;
+    const [, year, month, day, hour, minute, second, utc] = match;
+    const date = utc
+      ? new Date(Date.UTC(Number(year), Number(month) - 1, Number(day), Number(hour || 0), Number(minute || 0), Number(second || 0)))
+      : new Date(Number(year), Number(month) - 1, Number(day), Number(hour || 0), Number(minute || 0), Number(second || 0));
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+
+  window.TaskMeetICS = { build, eventsFrom, escapeText, fold, parse, parseDate, unfold };
 })();

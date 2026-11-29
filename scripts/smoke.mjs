@@ -274,6 +274,68 @@ try {
   }));
   check('Ctrl+K jumps to search and focuses the field', quickSearch.crumb === 'Search' && quickSearch.focused === 'vaultSearch', JSON.stringify(quickSearch));
 
+  // ---- a repeating follow-up schedules its own next occurrence
+  await tap(page, '.sidebar-link[data-view="Today"]');
+  await tap(page, '#addTask');
+  await new Promise(resolve => setTimeout(resolve, 350));
+  const dueIn2Days = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 16);
+  await page.evaluate(value => {
+    document.querySelector('#taskInput').value = 'Weekly review of the ledger';
+    document.querySelector('#taskRepeat').value = 'weekly';
+    document.querySelector('#taskDue').value = value;
+  }, dueIn2Days);
+  await tap(page, '#saveTask');
+  await new Promise(resolve => setTimeout(resolve, 500));
+  const repeatRow = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('#taskList > div')];
+    const row = rows.find(item => /Weekly review of the ledger/.test(item.textContent));
+    return { found: Boolean(row), label: row ? /Every week/.test(row.textContent) : false };
+  });
+  check('a task can be set to repeat', repeatRow.found && repeatRow.label, JSON.stringify(repeatRow));
+
+  const spawned = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('#taskList > div')];
+    const row = rows.find(item => /Weekly review of the ledger/.test(item.textContent));
+    row.querySelector('input[type="checkbox"]').click();
+    return true;
+  });
+  await new Promise(resolve => setTimeout(resolve, 500));
+  const afterComplete = await page.evaluate(() => {
+    const stored = JSON.parse(localStorage.getItem('taskmeet-vault-v1'));
+    const copies = stored.tasks.filter(task => task.text === 'Weekly review of the ledger');
+    const open = copies.filter(task => !task.done);
+    return {
+      copies: copies.length,
+      open: open.length,
+      repeatKept: open.every(task => task.repeat === 'weekly'),
+      dueLater: open.every(task => new Date(task.due).getTime() > Date.now())
+    };
+  });
+  check('completing a repeating task creates the next one', spawned && afterComplete.copies === 2 && afterComplete.open === 1 && afterComplete.repeatKept && afterComplete.dueLater, JSON.stringify(afterComplete));
+
+  // ---- a calendar file imports as reminders
+  const icsFile = path.join(ROOT, '.tmp-import.ics');
+  fs.writeFileSync(icsFile, [
+    'BEGIN:VCALENDAR',
+    'BEGIN:VEVENT',
+    'UID:smoke-1@taskmeet',
+    'DTSTART:' + new Date(Date.now() + 86_400_000).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''),
+    'SUMMARY:Imported from a calendar',
+    'END:VEVENT',
+    'END:VCALENDAR'
+  ].join('\r\n'));
+  await tap(page, '.sidebar-link[data-view="Settings"]');
+  const remindersBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('taskmeet-vault-v1')).reminders.length);
+  const icsInput = await page.waitForSelector('#calendarFile');
+  await icsInput.uploadFile(icsFile);
+  await new Promise(resolve => setTimeout(resolve, 800));
+  const importResult = await page.evaluate(() => {
+    const stored = JSON.parse(localStorage.getItem('taskmeet-vault-v1'));
+    return { reminders: stored.reminders.length, found: stored.reminders.some(item => item.text === 'Imported from a calendar') };
+  });
+  check('a calendar file imports as reminders', importResult.reminders === remindersBefore + 1 && importResult.found, JSON.stringify({ before: remindersBefore, after: importResult }));
+  fs.rmSync(icsFile, { force: true });
+
   // ---- the capture sheet offers a paste button
   await page.evaluate(() => document.querySelector('#captureBtn')?.click());
   await new Promise(resolve => setTimeout(resolve, 400));
@@ -596,6 +658,27 @@ try {
   check('mobile viewport renders without errors', mobileErrors.length === 0, mobileErrors.join(' | '));
   const overflow = await mobile.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   check('no horizontal overflow at 390px', overflow <= 1, `${overflow}px wider than the viewport`);
+
+  // ---- two phone profiles, audited as well as rendered
+  const phones = [
+    { name: 'iPhone 12/13', width: 390, height: 844, dpr: 3 },
+    { name: 'Pixel 7', width: 412, height: 915, dpr: 2.6 }
+  ];
+  for (const phone of phones) {
+    const device = await browser.newPage();
+    await device.setViewport({ width: phone.width, height: phone.height, deviceScaleFactor: phone.dpr, isMobile: true, hasTouch: true });
+    const deviceErrors = [];
+    device.on('pageerror', error => deviceErrors.push(error.message));
+    await device.goto(base, { waitUntil: 'load' });
+    await new Promise(resolve => setTimeout(resolve, 800));
+    await device.evaluate(() => document.querySelector('#skipWelcome')?.click());
+    await new Promise(resolve => setTimeout(resolve, 300));
+    const overflow = await device.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    const dock = await device.evaluate(() => Boolean(document.querySelector('.mobile-dock')));
+    check(`${phone.name}: renders with the mobile dock and no overflow`, deviceErrors.length === 0 && overflow <= 1 && dock, `${overflow}px, dock ${dock}, errors ${deviceErrors.length}`);
+    if (axeSource) await auditWith(device, phone.name);
+    await device.close();
+  }
 
   const narrow = await browser.newPage();
   await narrow.setViewport({ width: 320, height: 640, deviceScaleFactor: 2, isMobile: true, hasTouch: true });

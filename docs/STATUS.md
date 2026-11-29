@@ -4,7 +4,7 @@ The pending page. Every row is a claim with the command that proves it. Run the 
 
 Repo: <https://github.com/drsamonline/TaskMeet> · App: `docs/play/` · Landing: `docs/index.html` · Release: [v1.0.0](https://github.com/drsamonline/TaskMeet/releases/tag/v1.0.0)
 
-_Updated: 29 November 2026 · release 1.5.1 · 67 tracked files_
+_Updated: 29 November 2026 · release 1.6.0 · 68 tracked files_
 
 ## 1. Done
 
@@ -65,6 +65,12 @@ _Updated: 29 November 2026 · release 1.5.1 · 67 tracked files_
 | 53 | Helpers moved to `js/format.js` with tests | unit → 6 format assertions | done |
 | 54 | Release notes generated from CHANGELOG | `node scripts/changelog.mjs` → section for VERSION | done |
 | 55 | In-app "Download app package" button removed | `grep -c downloadAppPackage docs/play/js/app.js` → 0; settings shows backup, Markdown, CSV, calendar only | done |
+| 56 | Repeating follow-ups (weekly / monthly) spawn the next occurrence | smoke → `completing a repeating task creates the next one` | done |
+| 57 | Calendar import (.ics → reminders, UID de-duplicated) | smoke → `a calendar file imports as reminders`; unit → 5 parser assertions | done |
+| 58 | Typo tolerance (trigram, stated correction) | unit → 4 fuzzy assertions | done |
+| 59 | Two phone profiles rendered and audited | smoke → `axe finds no accessibility violations (iPhone 12/13)` and `(Pixel 7)` | done |
+| 60 | Architecture note | `docs/ARCHITECTURE.md` | done |
+| 61 | Today decision panel renders the vault (was static sample rows) | `renderDecisionList()`; smoke → axe clean on mobile | done |
 
 ## 2. Left — blocked on a human or a credential
 

@@ -659,6 +659,79 @@ test('a vault summary counts what a restore would replace', () => {
   assertEqual(Format.summarise(null), { decisions: 0, notes: 0, tasks: 0, reminders: 0, attachments: 0 }, 'null vault');
 });
 
+/* ---- fuzzy search ---- */
+test('a misspelt word still finds the record', () => {
+  const hits = index.search('securty');
+  assert(hits.length > 0, 'no hits for a one-letter typo');
+  assert(hits[0].corrected, 'the correction was not reported');
+});
+
+test('fuzzy matching does not invent results for unrelated words', () => {
+  assertEqual(index.search('zzzqqq').length, 0, 'nonsense produced results');
+});
+
+test('an exact match is not replaced by a correction', () => {
+  const hits = index.search('security');
+  assert(hits.length > 0 && !hits[0].corrected, 'an exact query was reported as corrected');
+});
+
+test('a restored index can still correct a typo', () => {
+  const stored = SearchStore.serialize(Search.build(vault), vault);
+  const restored = SearchStore.deserialize(stored);
+  assert(restored.search('securty').length > 0, 'the restored index lost its trigram map');
+});
+
+/* ---- calendar import ---- */
+const SAMPLE_ICS = [
+  'BEGIN:VCALENDAR',
+  'BEGIN:VEVENT',
+  'UID:abc@taskmeet',
+  'DTSTART:20261205T093000Z',
+  'SUMMARY:Chase the Okta contract',
+  'DESCRIPTION:Line one\\nLine two',
+  'END:VEVENT',
+  'BEGIN:VEVENT',
+  'UID:def@taskmeet',
+  'DTSTART;VALUE=DATE:20261210',
+  'SUMMARY:Review SSO',
+  'END:VEVENT',
+  'END:VCALENDAR'
+].join('\r\n');
+
+test('an .ics file is read back into events', () => {
+  const events = ICS.parse(SAMPLE_ICS);
+  assertEqual(events.length, 2, 'event count');
+  assertEqual(events[0].summary, 'Chase the Okta contract', 'summary');
+  assertEqual(events[0].uid, 'abc@taskmeet', 'uid');
+  assert(events[0].start instanceof Date, 'start is not a date');
+  assertEqual(events[0].start.toISOString(), '2026-12-05T09:30:00.000Z', 'utc start');
+});
+
+test('a folded line is unfolded before it is parsed', () => {
+  const folded = 'BEGIN:VEVENT\r\nUID:x\r\nDTSTART:20261205T093000Z\r\nSUMMARY:A very long summary that has been\r\n  folded across two lines\r\nEND:VEVENT';
+  const [event] = ICS.parse(folded);
+  assertEqual(event.summary, 'A very long summary that has been folded across two lines', 'unfolded summary');
+});
+
+test('an all-day date parses to local midnight', () => {
+  const [event] = ICS.parse('BEGIN:VEVENT\r\nDTSTART;VALUE=DATE:20261210\r\nSUMMARY:All day\r\nEND:VEVENT');
+  assertEqual(event.start.getFullYear(), 2026, 'year');
+  assertEqual(event.start.getMonth(), 11, 'month');
+  assertEqual(event.start.getDate(), 10, 'day');
+  assertEqual(event.start.getHours(), 0, 'hour');
+});
+
+test('exported text survives a round trip through the parser', () => {
+  const built = ICS.build({ reminders: [{ id: 3, text: 'Call Dr. Rao; bring A1, B2', due: '2026-12-05T09:30:00.000Z', done: false }], decisions: [], tasks: [] });
+  const [event] = ICS.parse(built.text);
+  assertEqual(event.summary, 'Call Dr. Rao; bring A1, B2', 'escaped characters came back wrong');
+});
+
+test('a file with no events parses to nothing rather than throwing', () => {
+  assertEqual(ICS.parse('BEGIN:VCALENDAR\r\nEND:VCALENDAR').length, 0, 'empty calendar');
+  assertEqual(ICS.parse('').length, 0, 'empty string');
+});
+
 /* ------------------------------------------------------------------ */
 process.stdout.write(`\n${passed} passed, ${failures.length} failed\n`);
 if (failures.length) {

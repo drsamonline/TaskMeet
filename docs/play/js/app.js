@@ -116,6 +116,7 @@
   function save() {
     searchIndex = null; // the vault changed; rebuilt lazily on the next query
     renderStats();
+    renderDecisionList();
     try {
       const payload = JSON.stringify(state);
       localStorage.setItem(STORAGE_KEY, payload);
@@ -1047,7 +1048,12 @@
       const hits = index ? index.search(query, { limit: 40 }) : [];
       const label = { decision: 'decision', note: 'note', task: 'task', reminder: 'reminder' };
       const status = $('#searchCount');
-      if (status) status.textContent = hits.length ? `${hits.length} result${hits.length === 1 ? '' : 's'} for “${query}”` : `No results for “${query}”`;
+      const corrected = hits.find(hit => hit.corrected)?.corrected || '';
+      if (status) {
+        status.textContent = hits.length
+          ? `${hits.length} result${hits.length === 1 ? '' : 's'} for “${query}”${corrected ? ` — no exact match, showing “${corrected}”` : ''}`
+          : `No results for “${query}”`;
+      }
       results.innerHTML = hits.length
         ? `<p class="mb-2 text-[10px] on-accent-soft">${hits.length} result${hits.length === 1 ? '' : 's'} · best match first · ranked on this device</p>` + hits.map(hit => `<button type="button" class="search-hit mb-2 block w-full rounded-xl border border-[var(--color-line)] bg-white p-4 text-left hover:bg-[var(--color-accent)]" data-type="${hit.type}" data-index="${hit.index}"><span class="text-[9px] font-bold uppercase tracking-wider text-[var(--color-primary)]">${label[hit.type] || hit.type}</span><h3 class="mt-1 mb-1 text-[13px] font-semibold">${escapeHTML(hit.title)}</h3><p class="m-0 text-[11px] leading-relaxed on-accent-soft">${hit.snippet}</p></button>`).join('')
         : '<p class="text-[11px] on-accent-soft">No matching notes, decisions, tasks, or reminders. Try fewer words.</p>';
@@ -1121,6 +1127,45 @@
     notify(`${decisions.length} decisions exported as CSV.`);
   }
 
+  function importCalendar(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const events = window.TaskMeetICS ? window.TaskMeetICS.parse(String(reader.result || '')) : [];
+        const dated = events.filter(event => event.start && (event.summary || event.description));
+        if (!dated.length) {
+          notify('No dated events found in that file.');
+          return;
+        }
+        remember('Calendar imported');
+        const known = new Set((state.reminders || []).map(reminder => reminder.uid).filter(Boolean));
+        let added = 0;
+        let skipped = 0;
+        dated.forEach((event, index) => {
+          if (event.uid && known.has(event.uid)) { skipped += 1; return; }
+          const due = event.start instanceof Date ? event.start.toISOString() : String(event.start);
+          state.reminders.push({
+            id: Date.now() + index,
+            text: (event.summary || event.description || 'Calendar event').slice(0, 140),
+            due,
+            done: false,
+            uid: event.uid || ''
+          });
+          if (event.uid) known.add(event.uid);
+          added += 1;
+        });
+        save();
+        renderNotificationBadge();
+        scheduleReminderCheck();
+        notify(`${added} reminder${added === 1 ? '' : 's'} imported${skipped ? `, ${skipped} already here` : ''}.`, { action: added ? 'Undo' : undefined, onAction: added ? applyUndo : undefined });
+      } catch (error) {
+        notify(error.message || 'That file could not be read as a calendar.');
+      }
+    };
+    reader.onerror = () => notify('That file could not be read.');
+    reader.readAsText(file);
+  }
+
   function exportCalendar() {
     if (!window.TaskMeetICS) {
       notify('Calendar export is unavailable in this browser.');
@@ -1145,13 +1190,19 @@
   function bindVaultBackup() {
     const section = document.createElement('section');
     section.className = 'rounded-2xl bg-white border border-[var(--color-line)] p-5 lg:col-span-2';
-    section.innerHTML = '<h2 class="m-0 font-heading text-[15px] font-bold">Vault backup</h2><p class="mt-1 text-[10px] on-accent-soft">Export or restore your notes, decisions, tasks, and preferences. Attachments are stored separately in this browser and are not included.</p><div class="mt-3 flex flex-wrap gap-2"><button id="exportVault" type="button" class="rounded-lg bg-[var(--color-primary)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary-contrast)]">Download backup</button><button id="importVault" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Restore backup</button><input id="vaultBackupFile" type="file" accept="application/json,.json" class="sr-only" aria-label="Choose a TaskMeet backup"></div><div class="mt-4 border-t border-[var(--color-line)] pt-4"><h3 class="m-0 text-[12px] font-semibold">Markdown</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">One .md file per decision and per note, plus a tasks and reminders index, with the structured fields in front matter. A ZIP, built on this device.</p><div class="flex flex-wrap gap-2"><button id="exportMarkdown" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export Markdown (.zip)</button><button id="exportCsv" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export ledger (.csv)</button><button id="printView" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Print this view</button></div></div><div class="mt-4 border-t border-[var(--color-line)] pt-4"><h3 class="m-0 text-[12px] font-semibold">Calendar</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">Open reminders and decision review dates as an .ics file. Import it into Google Calendar, Apple Calendar, or Outlook — the file is built on this device.</p><div class="flex flex-wrap gap-2"><button id="exportCalendar" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export calendar (.ics)</button><button id="installApp" type="button" hidden class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Install as an app</button></div><p id="offlineStatus" class="mt-2 mb-0 text-[10px] on-accent-soft"></p><p id="storageUsage" class="mt-1 mb-0 text-[10px] on-accent-soft"></p></div>';
+    section.innerHTML = '<h2 class="m-0 font-heading text-[15px] font-bold">Vault backup</h2><p class="mt-1 text-[10px] on-accent-soft">Export or restore your notes, decisions, tasks, and preferences. Attachments are stored separately in this browser and are not included.</p><div class="mt-3 flex flex-wrap gap-2"><button id="exportVault" type="button" class="rounded-lg bg-[var(--color-primary)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary-contrast)]">Download backup</button><button id="importVault" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Restore backup</button><input id="vaultBackupFile" type="file" accept="application/json,.json" class="sr-only" aria-label="Choose a TaskMeet backup"></div><div class="mt-4 border-t border-[var(--color-line)] pt-4"><h3 class="m-0 text-[12px] font-semibold">Markdown</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">One .md file per decision and per note, plus a tasks and reminders index, with the structured fields in front matter. A ZIP, built on this device.</p><div class="flex flex-wrap gap-2"><button id="exportMarkdown" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export Markdown (.zip)</button><button id="exportCsv" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export ledger (.csv)</button><button id="printView" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Print this view</button></div></div><div class="mt-4 border-t border-[var(--color-line)] pt-4"><h3 class="m-0 text-[12px] font-semibold">Calendar</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">Open reminders and decision review dates as an .ics file. Import it into Google Calendar, Apple Calendar, or Outlook — the file is built on this device.</p><div class="flex flex-wrap gap-2"><button id="exportCalendar" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export calendar (.ics)</button><button id="importCalendar" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Import calendar (.ics)</button><input id="calendarFile" type="file" accept="text/calendar,.ics" class="sr-only" aria-label="Choose a calendar file to import"><button id="installApp" type="button" hidden class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Install as an app</button></div><p id="offlineStatus" class="mt-2 mb-0 text-[10px] on-accent-soft"></p><p id="storageUsage" class="mt-1 mb-0 text-[10px] on-accent-soft"></p></div>';
     const settingsGrid = $('#alternateView .max-w-\\[820px\\]');
     if (!settingsGrid || $('#exportVault')) return;
     settingsGrid.append(section);
     $('#exportVault').onclick = downloadVaultBackup;
     $('#importVault').onclick = () => $('#vaultBackupFile').click();
     $('#exportCalendar').onclick = exportCalendar;
+    $('#importCalendar').onclick = () => $('#calendarFile').click();
+    $('#calendarFile').onchange = event => {
+      const file = event.target.files?.[0];
+      if (file) importCalendar(file);
+      event.target.value = '';
+    };
     $('#exportMarkdown').onclick = exportMarkdown;
     $('#exportCsv').onclick = exportLedgerCsv;
     $('#printView').onclick = () => printDocument('view');
@@ -1429,7 +1480,7 @@
     visible.forEach(task => {
       const row = document.createElement('div');
       row.className = 'flex items-start gap-3 border-b border-[var(--color-line)] py-3.5';
-             row.innerHTML = `<div class="min-w-0 flex-1"><label class="flex items-start gap-3 cursor-pointer"><input type="checkbox" class="mt-1 accent-[#176b55]" ${task.done ? 'checked' : ''}><span class="text-[12px] text-[var(--color-text)]"><span class="task-title"></span>${task.waitingOn ? `<span class="ml-2 rounded-full bg-[var(--color-warn-soft)] px-1.5 py-0.5 text-[9px] text-[var(--color-warn)]">Waiting on ${escapeHTML(task.waitingOn)}</span>` : ''}${task.owner ? `<span class="block mt-1 text-[10px] on-accent-soft">Owner · ${escapeHTML(task.owner)}</span>` : ''}${task.context ? `<span class="block mt-1 text-[10px] on-accent-soft">${escapeHTML(task.context)}</span>` : ''}${task.due ? `<span class="block mt-1 text-[10px] ${!task.done && new Date(task.due).getTime() < Date.now() ? 'font-semibold text-[var(--color-danger)]' : 'on-accent-soft'}">${!task.done && new Date(task.due).getTime() < Date.now() ? 'Overdue' : 'Due'} · ${escapeHTML(new Date(task.due).toLocaleString())}</span>` : ''}</span></label>${attachmentMarkup('task', task.id)}<button type="button" class="toggle-task-waiting mt-2 text-[10px] font-semibold text-[var(--color-primary)]">${task.waitingOn ? 'Clear waiting status' : 'Mark waiting on someone'}</button><button type="button" class="set-task-due mt-2 ml-3 text-[10px] font-semibold text-[var(--color-primary)]">${task.due ? 'Change due date' : 'Set a due date'}</button></div><button type="button" class="remove-task shrink-0 text-[10px] on-accent-soft hover:text-red-600" aria-label="Remove task">×</button>`;
+             row.innerHTML = `<div class="min-w-0 flex-1"><label class="flex items-start gap-3 cursor-pointer"><input type="checkbox" class="mt-1 accent-[#176b55]" ${task.done ? 'checked' : ''}><span class="text-[12px] text-[var(--color-text)]"><span class="task-title"></span>${task.waitingOn ? `<span class="ml-2 rounded-full bg-[var(--color-warn-soft)] px-1.5 py-0.5 text-[9px] text-[var(--color-warn)]">Waiting on ${escapeHTML(task.waitingOn)}</span>` : ''}${task.owner ? `<span class="block mt-1 text-[10px] on-accent-soft">Owner · ${escapeHTML(task.owner)}</span>` : ''}${task.context ? `<span class="block mt-1 text-[10px] on-accent-soft">${escapeHTML(task.context)}</span>` : ''}${task.repeat ? `<span class="block mt-1 text-[10px] text-[var(--color-primary)]">↻ ${escapeHTML(REPEATS[task.repeat] || task.repeat)}</span>` : ''}${task.due ? `<span class="block mt-1 text-[10px] ${!task.done && new Date(task.due).getTime() < Date.now() ? 'font-semibold text-[var(--color-danger)]' : 'on-accent-soft'}">${!task.done && new Date(task.due).getTime() < Date.now() ? 'Overdue' : 'Due'} · ${escapeHTML(new Date(task.due).toLocaleString())}</span>` : ''}</span></label>${attachmentMarkup('task', task.id)}<button type="button" class="toggle-task-waiting mt-2 text-[10px] font-semibold text-[var(--color-primary)]">${task.waitingOn ? 'Clear waiting status' : 'Mark waiting on someone'}</button><button type="button" class="set-task-due mt-2 ml-3 text-[10px] font-semibold text-[var(--color-primary)]">${task.due ? 'Change due date' : 'Set a due date'}</button></div><button type="button" class="remove-task shrink-0 text-[10px] on-accent-soft hover:text-red-600" aria-label="Remove task">×</button>`;
       $('.task-title', row).textContent = task.text || 'Untitled task';
               if (task.done) $('.task-title', row).classList.add('line-through', 'opacity-60');
        $('input', row).onchange = event => {
@@ -1438,8 +1489,10 @@
          state.reminders.forEach(reminder => {
            if (reminder.taskId === task.id) reminder.done = task.done;
          });
-         save(); renderTasks(); renderRadar(); renderDecisionConnection();
-                  notify(task.done ? 'Task completed.' : 'Task reopened.', { action: 'Undo', onAction: applyUndo });
+         let spawned = null;
+         if (task.done && task.repeat) spawned = spawnNextOccurrence(task);
+         save(); renderTasks(); renderRadar(); renderDecisionConnection(); renderNotificationBadge();
+         notify(spawned ? `Task completed. Next one ${spawned.when.toLocaleDateString()}.` : (task.done ? 'Task completed.' : 'Task reopened.'), { action: 'Undo', onAction: applyUndo });
       };
              $('.set-task-due', row).onclick = () => {
          const current = task.due ? new Date(task.due) : null;
@@ -1503,7 +1556,7 @@
     renderTasks();
   }));
   $('#addTask')?.addEventListener('click', () => {
-    openModal('Add a task', `<label class="block text-[10px] font-semibold on-accent-soft mb-1.5">Task</label><input id="taskInput" class="w-full rounded-lg border border-[var(--color-line)] px-3 py-2.5 text-[12px]" placeholder="What needs doing?"><label class="block text-[10px] font-semibold on-accent-soft mt-4 mb-1.5">Owner (optional)</label><input id="taskOwner" maxlength="60" class="w-full rounded-lg border border-[var(--color-line)] px-3 py-2.5 text-[12px]" placeholder="Who is taking this?"><label class="block text-[10px] font-semibold on-accent-soft mt-3 mb-1.5">Waiting on (optional)</label><input id="taskWaitingOn" maxlength="80" class="w-full rounded-lg border border-[var(--color-line)] px-3 py-2.5 text-[12px]" placeholder="A person, answer, or dependency"><label class="block text-[10px] font-semibold on-accent-soft mt-3 mb-1.5">Due date (optional)</label><input id="taskDue" type="datetime-local" class="w-full rounded-lg border border-[var(--color-line)] px-3 py-2.5 text-[12px]">${filePicker('taskFiles')}<div class="flex justify-end mt-4"><button id="saveTask" class="bg-[var(--color-primary)] text-[var(--color-primary-contrast)] rounded-lg px-4 py-2.5 text-[11px] font-semibold">Add task</button></div>`);
+    openModal('Add a task', `<label class="block text-[10px] font-semibold on-accent-soft mb-1.5">Task</label><input id="taskInput" class="w-full rounded-lg border border-[var(--color-line)] px-3 py-2.5 text-[12px]" placeholder="What needs doing?"><label class="block text-[10px] font-semibold on-accent-soft mt-4 mb-1.5">Owner (optional)</label><input id="taskOwner" maxlength="60" class="w-full rounded-lg border border-[var(--color-line)] px-3 py-2.5 text-[12px]" placeholder="Who is taking this?"><label class="block text-[10px] font-semibold on-accent-soft mt-3 mb-1.5">Waiting on (optional)</label><input id="taskWaitingOn" maxlength="80" class="w-full rounded-lg border border-[var(--color-line)] px-3 py-2.5 text-[12px]" placeholder="A person, answer, or dependency"><label class="block text-[10px] font-semibold on-accent-soft mt-3 mb-1.5">Due date (optional)</label><input id="taskDue" type="datetime-local" class="w-full rounded-lg border border-[var(--color-line)] px-3 py-2.5 text-[12px]"><label class="block text-[10px] font-semibold text-[#69766d] mt-3 mb-1.5">Repeat</label><select id="taskRepeat" class="w-full rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2.5 text-[12px]"><option value="">Does not repeat</option><option value="weekly">Every week</option><option value="monthly">Every month</option></select>${filePicker('taskFiles')}<div class="flex justify-end mt-4"><button id="saveTask" class="bg-[var(--color-primary)] text-[var(--color-primary-contrast)] rounded-lg px-4 py-2.5 text-[11px] font-semibold">Add task</button></div>`);
          $('#saveTask').onclick = async () => {
       const text = $('#taskInput').value.trim();
       if (!text) {
@@ -1514,7 +1567,7 @@
          const dueDate = dueValue ? new Date(dueValue) : null;
          if (dueDate && (Number.isNaN(dueDate.getTime()) || dueDate < new Date())) { notify('Choose a future due date, or clear the field.'); return; }
          const due = dueDate ? dueDate.toISOString() : '';
-               const task = { id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, text, due, owner: $('#taskOwner').value.trim(), waitingOn: $('#taskWaitingOn').value.trim(), done: false };
+               const task = { id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, text, due, owner: $('#taskOwner').value.trim(), waitingOn: $('#taskWaitingOn').value.trim(), repeat: $('#taskRepeat')?.value || '', done: false };
        state.tasks.unshift(task);
        await storeFiles($('#taskFiles').files, 'task', task.id);
              if (due) state.reminders.push({
@@ -1566,6 +1619,71 @@
 
   // The Today cards shipped with 18, 6 and 2 written into the markup, so they read
   // the same on an empty vault as on a full one. They are computed now.
+  const REPEATS = { '': 'Does not repeat', weekly: 'Every week', monthly: 'Every month' };
+
+  // A repeating task that is completed creates its next occurrence rather than
+  // leaving the person to remember that it recurs.
+  function nextOccurrence(task) {
+    if (!task.repeat) return null;
+    const start = task.due ? new Date(task.due) : new Date();
+    if (Number.isNaN(start.getTime())) return null;
+    const next = new Date(start.getTime());
+    const step = () => {
+      if (task.repeat === 'weekly') next.setDate(next.getDate() + 7);
+      else next.setMonth(next.getMonth() + 1);
+    };
+    step();
+    let guard = 0;
+    while (next.getTime() <= Date.now() && guard < 400) { step(); guard += 1; }
+    return next;
+  }
+
+  function spawnNextOccurrence(task) {
+    const next = nextOccurrence(task);
+    if (!next) return null;
+    const copy = {
+      id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      text: task.text,
+      context: task.context,
+      owner: task.owner,
+      waitingOn: '',
+      repeat: task.repeat,
+      decisionId: task.decisionId,
+      sourceNoteId: task.sourceNoteId,
+      due: next.toISOString(),
+      done: false
+    };
+    state.tasks.unshift(copy);
+    state.reminders.push({ id: Date.now() + 1, text: task.text, due: copy.due, done: false, taskId: copy.id });
+    return { task: copy, when: next };
+  }
+
+  // The Today panel listed three decisions written into the markup — DR-0018 and
+  // friends — whether or not they were in the vault. It renders the real ones now.
+  function renderDecisionList() {
+    const box = $('#decisionList');
+    if (!box) return;
+    const decisions = (state.decisions || []).slice(0, 3);
+    if (!decisions.length) {
+      box.innerHTML = '<p class="px-5 py-4 text-[11px] on-accent-soft">No decisions yet. Log the first one from the ledger.</p>';
+      return;
+    }
+    box.innerHTML = decisions.map(decision => {
+      const index = state.decisions.indexOf(decision);
+      const meta = decision[6] && typeof decision[6] === 'object' ? decision[6] : {};
+      return `<article class="decision-row px-5 py-4 border-b cursor-pointer" role="button" tabindex="0" data-index="${index}" data-id="${escapeHTML(decision[0])}"><div class="flex gap-3"><div class="mt-0.5 w-[30px] h-[30px] rounded-lg flex items-center justify-center">✓</div><div class="min-w-0 flex-1"><div class="flex items-center flex-wrap gap-x-2 gap-y-1"><span class="font-mono text-[10px]">${escapeHTML(decision[0])}</span><h3 class="m-0 text-[13px] font-semibold">${escapeHTML(String(decision[1] || 'Untitled decision'))}</h3><span class="text-[9px] px-1.5 py-[3px] rounded-full">${escapeHTML(decision[2] || 'Proposed')}</span></div><p class="text-[11px] mt-1.5 mb-0">${escapeHTML(String(decision[5] || '').slice(0, 160))}</p>${meta.reviewDue ? `<div class="mt-1 text-[9px] on-accent-soft">Review ${escapeHTML(meta.reviewDue)}</div>` : ''}</div></div></article>`;
+    }).join('');
+    const open = row => decisionDetail(Number(row.dataset.index));
+    $$('.decision-row', box).forEach(row => {
+      row.onclick = () => open(row);
+      row.onkeydown = event => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        open(row);
+      };
+    });
+  }
+
   function renderStats() {
     const decisions = state.decisions || [];
     const tasks = state.tasks || [];
@@ -1902,6 +2020,7 @@
   }
   applyPersonalization();
   renderStats();
+  renderDecisionList();
   renderTasks();
   renderRadar();
   renderDecisionConnection();

@@ -36,7 +36,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | ID | Enhancement | Why it matters | Effort | Risk | Priority | Status |
 |---|---|---|---|---|---|---|
 | C1 | Persist the index to IndexedDB instead of rebuilding per save | Measured: ~100 ms at 300 records, ~1.3 s at 6,000. Now serialised and fingerprinted; shipped in 1.3.0 | M | Med | P2 | done |
-| C2 | Fuzzy matching (trigram) for typos | "securty" finds nothing today | M | Med | P2 | open |
+| C2 | Fuzzy matching (trigram) for typos | "securty" found nothing; trigram overlap with a stated correction now does | M | Med | P2 | done |
 | C3 | Date filters (`after:2026-03-01`, `before:`, `is:open`) | The vault is date-shaped; the query language is not | S | Low | P2 | open |
 | C4 | Search across attachments' text (extracted at capture) | Evidence inside a PDF is invisible to search | L | High | P3 | open |
 | C5 | Saved searches / pinned queries | Recurring questions ("what did we defer?") are retyped | S | Low | P3 | open |
@@ -72,7 +72,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | F1 | Editable due dates and an overdue state | The date input existed on creation only: no way to change it, and a passed date looked like any other | M | Med | P1 | done |
 | F2 | Owner field with a suggestions list from past entries | Owner is typed fresh every time | S | Low | P1 | open |
 | F3 | Drag to reorder the Today list; order persists | Order is insertion order | M | Med | P2 | open |
-| F4 | Recurring tasks (weekly review, monthly check-in) | The app's own cadence is weekly; nothing repeats | M | Med | P2 | open |
+| F4 | Recurring tasks (weekly review, monthly check-in) | The app's own cadence is weekly and nothing repeated | M | Med | P2 | done |
 | F5 | Completed-task archive view with a date filter | Done tasks vanish from view entirely | S | Low | P2 | open |
 | F6 | Waiting-on board (group by person) | `waitingOn` is captured but never grouped | M | Med | P3 | open |
 
@@ -81,7 +81,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | ID | Enhancement | Why it matters | Effort | Risk | Priority | Status |
 |---|---|---|---|---|---|---|
 | G1 | Reminder snooze (15 m / 1 h / tomorrow) | The only options were fire or dismiss | S | Low | P1 | done |
-| G2 | Import `.ics` back into reminders (round trip) | Export exists; the return path does not | M | Med | P2 | open |
+| G2 | Import `.ics` back into reminders (round trip) | Export existed; the return path did not | M | Med | P2 | done |
 | G3 | Time-zone-correct all-day review dates in export | `VALUE=DATE` is emitted from local time without a TZID note | S | Low | P2 | open |
 | G4 | Notification action buttons ("Done", "Snooze") via the Notification API | Actions are in-app only | M | Med | P3 | open |
 | G5 | Reminder templates tied to a decision's review cadence | Review dates are manual | S | Low | P3 | open |
@@ -151,7 +151,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | M2 | Test the vault migration path (`daydoc-preview-v2` → `taskmeet-vault-v1`) | Migration was untested and touched user data; logic moved to `js/vault.js` and covered | S | Low | P1 | done |
 | M3 | Visual-regression baseline (percy-style or pixel diff of committed screenshots) | Screenshots are one-shot artefacts | M | Med | P3 | open |
 | M4 | Coverage report and a floor | No coverage number exists | S | Low | P2 | open |
-| M5 | Run the smoke suite on a real mobile emulation profile (Pixel + iPhone) | Only Chromium desktop + one 390 px viewport | S | Low | P2 | open |
+| M5 | Run the smoke suite on a real mobile emulation profile (Pixel + iPhone) | Only Chromium desktop and one 390 px viewport were covered | S | Low | P2 | done |
 | M6 | Keep the browser job from hanging: per-call timeouts on every evaluate | Two CI rounds were lost to a protocol timeout. Now a watchdog names the last completed step | S | Low | P1 | done |
 
 ## N. Documentation and repo hygiene
@@ -162,7 +162,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | N2 | `docs/` landing page link to STATUS and ENHANCEMENTS | The backlog was only reachable from the repo | S | Low | P1 | done |
 | N3 | Screenshot set per view (Today, Ledger, Search, Settings, mobile) | README shows one frame | S | Low | P2 | open |
 | N4 | `TERMS.md` if the app is ever offered commercially | Licence is noncommercial today | S | Low | P3 | open |
-| N5 | Architecture note: how the modules fit (app, lens, search, ics, pwa) | The core file is 1,400 lines with no map | M | Low | P2 | open |
+| N5 | Architecture note: how the modules fit (app, lens, search, ics, pwa) | The core file was 1,400 lines with no map; `docs/ARCHITECTURE.md` now carries modules, state, storage and the invariants | M | Low | P2 | done |
 | N6 | Keep CHANGELOG entries per release tag | One entry today | S | Low | P2 | open |
 
 ## O. Distribution and platform
@@ -196,6 +196,6 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | **Total** | **98** |
 | Blocked on a human | 3 (I8 screen reader, O1 Pages, O2 repo metadata) |
 | Cancelled | 1 (O3 second host — GitHub Pages only) |
-| Done | 35 (A0, A1, A2, A3, A4, B6, C1, D1, D2, D4, E1, E2, E3, E4, F1, G1, H2, H3, I1, I2, I3, I4, I5, I6, I7, J2, K2, K8, L2, M1, M2, M6, N2, O5) |
+| Done | 40 (A0, A1, A2, A3, A4, B6, C1, C2, D1, D2, D4, E1, E2, E3, E4, F1, F4, G1, G2, H2, H3, I1, I2, I3, I4, I5, I6, I7, J2, K2, K8, L2, M1, M2, M5, M6, N2, N5, O5) |
 
 Counted from this file, not estimated: every row whose first cell matches `[A-P]<n>`. Re-run the count after editing.

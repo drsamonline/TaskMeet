@@ -153,6 +153,7 @@
       this.docs = docs;
       this.postings = new Map(); // term -> Map(docIndex -> {title, body, meta})
       this.prefixes = new Map(); // 1..4 char prefix -> Set(term)
+      this.trigrams = new Map(); // 3-char slice -> terms that contain it, for fuzzy fallback
       docs.forEach((doc, docIndex) => {
         ['title', 'body', 'meta'].forEach(field => {
           tokenize(doc.fields[field]).forEach(({ term }) => {
@@ -166,6 +167,13 @@
               if (!this.prefixes.has(prefix)) this.prefixes.set(prefix, new Set());
               this.prefixes.get(prefix).add(term);
             }
+            if (term.length >= 4) {
+              for (let at = 0; at <= term.length - 3; at += 1) {
+                const slice = term.slice(at, at + 3);
+                if (!this.trigrams.has(slice)) this.trigrams.set(slice, new Set());
+                this.trigrams.get(slice).add(term);
+              }
+            }
           });
         });
       });
@@ -178,11 +186,19 @@
       index.docs = docs;
       index.postings = postings;
       index.prefixes = new Map();
+      index.trigrams = new Map();
       postings.forEach((_entry, term) => {
         for (let size = 1; size <= Math.min(4, term.length); size += 1) {
           const prefix = term.slice(0, size);
           if (!index.prefixes.has(prefix)) index.prefixes.set(prefix, new Set());
           index.prefixes.get(prefix).add(term);
+        }
+        if (term.length >= 4) {
+          for (let at = 0; at <= term.length - 3; at += 1) {
+            const slice = term.slice(at, at + 3);
+            if (!index.trigrams.has(slice)) index.trigrams.set(slice, new Set());
+            index.trigrams.get(slice).add(term);
+          }
         }
       });
       return index;
@@ -194,6 +210,29 @@
       if (!matches) return [term];
       const hits = [...matches].filter(candidate => candidate.startsWith(term));
       return hits.length ? hits : [term];
+    }
+
+    // Typo tolerance: when a term has no postings, look for vocabulary that shares
+    // most of its trigrams. Deliberately narrow — Dice coefficient >= 0.5 and only
+    // the three closest terms — because a wrong correction is worse than no result.
+    nearTerms(term) {
+      if (!this.trigrams || term.length < 4) return [];
+      const own = new Set();
+      for (let at = 0; at <= term.length - 3; at += 1) own.add(term.slice(at, at + 3));
+      if (!own.size) return [];
+      const shared = new Map();
+      own.forEach(slice => {
+        const terms = this.trigrams.get(slice);
+        if (!terms) return;
+        terms.forEach(candidate => shared.set(candidate, (shared.get(candidate) || 0) + 1));
+      });
+      const scored = [];
+      shared.forEach((hits, candidate) => {
+        const candidateTrigrams = candidate.length - 2;
+        const dice = (2 * hits) / (own.size + candidateTrigrams);
+        if (dice >= 0.5) scored.push({ candidate, dice });
+      });
+      return scored.sort((a, b) => b.dice - a.dice || a.candidate.localeCompare(b.candidate)).slice(0, 3).map(item => item.candidate);
     }
 
     search(query, options = {}) {
@@ -231,6 +270,19 @@
           bump(docIndex, inTitle ? 5 : 3);
         });
       });
+
+      // Nothing matched: try the nearest words in the vocabulary before giving up.
+      let corrected = [];
+      if (!scores.size && !options.noFuzzy) {
+        terms.forEach(({ term }) => {
+          this.nearTerms(term).forEach(near => {
+            if (!corrected.includes(near)) corrected.push(near);
+          });
+        });
+        if (corrected.length) {
+          return this.search(corrected.join(' '), { ...options, noFuzzy: true }).map(hit => ({ ...hit, corrected: corrected.join(' ') }));
+        }
+      }
 
       const wanted = types.length ? types : null;
       const results = [];

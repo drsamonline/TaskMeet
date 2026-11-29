@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.6.0 — 29 November 2026
+
+Sixth batch: recurring follow-ups, a calendar that reads as well as writes, typo
+tolerance, two phone profiles in the suite, and the architecture written down.
+
+### Added
+
+- **Repeating follow-ups.** A task can repeat weekly or monthly. Completing it
+  creates the next occurrence with its reminder, dated forward until it is in the
+  future, and says when.
+- **Calendar import.** `ics.js` reads RFC 5545 as well as writing it: folded lines,
+  `VALUE=DATE`, `Z` timestamps, escaped text. Settings → *Import calendar (.ics)*
+  turns a calendar file into reminders, skipping any whose `UID` is already here,
+  with undo.
+- **Typo tolerance in search.** A term with no postings is matched against the
+  vocabulary by trigram overlap (Dice ≥ 0.5, three candidates at most), and the
+  result line says what it corrected to. Nonsense still returns nothing.
+- **Two phone profiles in the browser suite**: iPhone 12/13 (390×844, DPR 3) and
+  Pixel 7 (412×915, DPR 2.6), each rendered *and* audited by axe.
+- **`docs/ARCHITECTURE.md`** — modules, the state shape, every storage key, the ten
+  invariants the code depends on, and the route a new feature takes.
+
+### Fixed
+
+- **The Today panel listed three decisions that were not in the vault.** DR-0018,
+  DR-0017 and DR-0016 were written into the markup and never replaced, so the panel
+  showed sample data on an empty vault. It renders the real three now, and the rows
+  are keyboard-openable — which is also what axe's mobile-only
+  `scrollable-region-focusable` failure was pointing at.
+
+### Verified
+
+- `node tests/test.mjs` — 71 checks (9 new: fuzzy search, calendar parsing).
+- `node scripts/smoke.mjs` — 66 checks (7 new: repeating task, calendar import, two
+  phone profiles, the rendered decision list).
+
 ## 1.5.1 — 29 November 2026
 
 ### Removed
