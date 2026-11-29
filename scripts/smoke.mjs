@@ -527,7 +527,7 @@ try {
     return results;
   }, selector);
 
-  const appControls = await measureControls(page, '#captureBtn, #downloadAppPackage, #exportVault, .mobile-dock .sidebar-link.active');
+  const appControls = await measureControls(page, '#captureBtn, #exportVault, #exportMarkdown, .mobile-dock .sidebar-link.active');
   const weakApp = appControls.filter(item => !(item.ratio >= 4.5));
   check('filled app controls keep a readable label', appControls.length > 0 && weakApp.length === 0,
     weakApp.length ? weakApp.map(item => `${item.label} ${item.ratio}:1`).join(', ') : 'no filled control found to measure');

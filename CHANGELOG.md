@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.5.1 — 29 November 2026
+
+### Removed
+
+- **The in-app "Download app package" button**, and the code behind it. It exported
+  the site's own source as a ZIP from inside the running app, which duplicated what
+  the repository and the release asset already provide, and it was the one feature
+  that needed JSZip at runtime. Markdown export still uses JSZip for its ZIP; the
+  vendored copy stays.
+
+### Changed
+
+- The build-time package (`npm run pack` → `dist/taskmeet-app-<version>.zip`, attached
+  to each release by CI) is unchanged and is now the only way to get a runnable copy.
+
 ## 1.5.0 — 29 November 2026
 
 Fifth batch: restoring a vault shows what it costs, extraction carries its own

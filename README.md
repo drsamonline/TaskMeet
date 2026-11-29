@@ -42,7 +42,7 @@ Most note apps stop at capture. TaskMeet is built around what happens after: the
 | **Find it again** | A real inverted index over the vault: quoted phrases, prefixes, `type:task` filters, ranked results with the match highlighted. |
 | **Undo anything** | Every destructive change is snapshotted. `Ctrl`/`⌘`+`Z` or the toast restores it, including the vault itself after a restore. |
 | **Print it** | A print stylesheet: the chrome disappears, an open decision thread prints as the document, with a build stamp on the page. |
-| **Take it with you** | Vault backup as JSON, a folder of Markdown with front matter, the ledger as CSV, calendar export as `.ics`, and the whole app as a ZIP. |
+| **Take it with you** | Vault backup as JSON, a folder of Markdown with front matter, the ledger as CSV, calendar export as `.ics`. |
 
 ## Where it stands
 
@@ -92,7 +92,6 @@ npm run build:css      # regenerate docs/play/css/tailwind.css after changing cl
 ## Test
 
 ```bash
-npm run pack           # dist/taskmeet-app-<version>.zip, the runnable package
 npm test               # 62 checks, no dependencies: assets, offline cache, search, calendar, markdown, undo
 npm run smoke          # 59 checks in a real browser (needs Chrome + puppeteer-core)
 ```
