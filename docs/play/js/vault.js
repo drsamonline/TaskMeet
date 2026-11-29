@@ -38,18 +38,32 @@
   }
 
   function read(storage, primaryKey, legacyKey) {
-    let primary = null;
-    let legacy = null;
+    let primaryText = null;
+    let legacyText = null;
     try {
-      primary = parseValue(storage.getItem(primaryKey));
-      if (!hasVaultContent(primary)) legacy = parseValue(storage.getItem(legacyKey));
+      primaryText = storage.getItem(primaryKey);
+      // Read the older key too: it is the fallback when the newer payload is damaged,
+      // not only when the newer key is absent.
+      legacyText = storage.getItem(legacyKey);
     } catch (_) {
       // Private mode, a blocked origin, or a storage object that throws on read.
-      return { raw: {}, fromLegacy: false, key: null };
+      return { raw: {}, fromLegacy: false, key: null, state: 'unreadable', damaged: '' };
     }
-    if (hasVaultContent(primary)) return { raw: primary, fromLegacy: false, key: primaryKey };
-    if (hasVaultContent(legacy)) return { raw: legacy, fromLegacy: true, key: legacyKey };
-    return { raw: {}, fromLegacy: false, key: null };
+    const primary = unseal(primaryText);
+    if (primary.state === 'ok' && hasVaultContent(primary.vault)) {
+      return { raw: primary.vault, fromLegacy: false, key: primaryKey, state: 'ok', damaged: '' };
+    }
+    const legacy = unseal(legacyText);
+    const damaged = primary.state === 'corrupt' ? primaryText : '';
+    if (legacy.state === 'ok' && hasVaultContent(legacy.vault)) {
+      // A damaged new key with an intact older one: use the older vault and keep the
+      // damaged bytes aside rather than starting from the sample data.
+      return { raw: legacy.vault, fromLegacy: true, key: legacyKey, state: 'ok', damaged };
+    }
+    // Nothing usable. A payload that exists but failed its checksum is kept, not
+    // overwritten: it is the only copy of whatever the person had.
+    const corrupt = damaged || (legacy.state === 'corrupt' ? legacyText : '');
+    return { raw: {}, fromLegacy: false, key: null, state: corrupt ? 'corrupt' : 'empty', damaged: corrupt };
   }
 
   // ---- schema versions -------------------------------------------------------
@@ -139,5 +153,40 @@
     return { vault: result, added, report };
   }
 
-  window.TaskMeetVault = { read, VERSION, FIELDS, SCHEMA, migrate, mergeVaults };
+  // ---- integrity -------------------------------------------------------------
+  // A write that is interrupted leaves a truncated JSON string, and the old code
+  // could not tell "no vault" from "half a vault". The payload carries a checksum of
+  // its own body, so a damaged vault is detected instead of silently replaced by the
+  // sample data.
+  function checksum(text) {
+    let hash = 0x811c9dc5;
+    for (let index = 0; index < text.length; index += 1) {
+      hash ^= text.charCodeAt(index);
+      hash = Math.imul(hash, 0x01000193) >>> 0;
+    }
+    return hash.toString(16).padStart(8, '0');
+  }
+
+  function seal(vault) {
+    const body = JSON.stringify(vault);
+    return JSON.stringify({ body, checksum: checksum(body) });
+  }
+
+  function unseal(text) {
+    if (typeof text !== 'string' || !text) return { vault: null, state: 'empty' };
+    try {
+      const outer = JSON.parse(text);
+      // A sealed payload is {body, checksum}; an older or hand-written vault is the
+      // vault itself.
+      if (outer && typeof outer.body === 'string' && typeof outer.checksum === 'string') {
+        if (checksum(outer.body) !== outer.checksum) return { vault: null, state: 'corrupt' };
+        return { vault: JSON.parse(outer.body), state: 'ok' };
+      }
+      return { vault: outer, state: 'ok' };
+    } catch (_) {
+      return { vault: null, state: 'corrupt' };
+    }
+  }
+
+  window.TaskMeetVault = { read, VERSION, FIELDS, SCHEMA, migrate, mergeVaults, checksum, seal, unseal };
 })();

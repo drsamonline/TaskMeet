@@ -899,6 +899,64 @@ test('the screenshot manifest records a digest per view', () => {
   assert(/not a pixel diff/i.test(manifest.note || ''), 'the manifest does not say what it measures');
 });
 
+/* ---- vault integrity ---- */
+test('a sealed vault round-trips and a tampered one is caught', () => {
+  const vault = { decisions: [['DR-1', 'a', 'Accepted', 'd', 's', 'b', {}]], tasks: [], inbox: [], reminders: [] };
+  const sealed = Vault.seal(vault);
+  const read = Vault.unseal(sealed);
+  assertEqual(read.state, 'ok', 'a sealed payload did not read back');
+  assertEqual(read.vault.decisions[0][0], 'DR-1', 'content changed');
+  assertEqual(Vault.unseal(sealed.replace('DR-1', 'DR-9')).state, 'corrupt', 'a tampered payload passed');
+  assertEqual(Vault.unseal(sealed.slice(0, 40)).state, 'corrupt', 'a truncated payload passed');
+});
+
+test('a plain vault from an older build is still read', () => {
+  const plain = JSON.stringify({ decisions: [['DR-1', 'a', 'Accepted', 'd', 's', 'b', {}]] });
+  const read = Vault.unseal(plain);
+  assertEqual(read.state, 'ok', 'an unsealed vault was rejected');
+  assertEqual(Vault.unseal(null).state, 'empty', 'nothing was not empty');
+  assertEqual(Vault.unseal('not json').state, 'corrupt', 'junk was not caught');
+});
+
+test('the reader prefers the new key and reports a damaged payload', () => {
+  const store = new Map();
+  const storage = { getItem: key => (store.has(key) ? store.get(key) : null) };
+  store.set('taskmeet-vault-v1', Vault.seal({ decisions: [['DR-2', 'b', 'Accepted', 'd', 's', 'b', {}]], tasks: [], inbox: [], reminders: [] }));
+  const ok = Vault.read(storage, 'taskmeet-vault-v1', 'daydoc-preview-v2');
+  assertEqual(ok.state, 'ok', 'a good vault was not read');
+  assertEqual(ok.raw.decisions[0][0], 'DR-2', 'wrong vault');
+  store.set('taskmeet-vault-v1', '{"body":"{\\"decisions\\":[]}","checksum":"deadbeef"}');
+  const bad = Vault.read(storage, 'taskmeet-vault-v1', 'daydoc-preview-v2');
+  assertEqual(bad.state, 'corrupt', 'a bad checksum was not reported');
+  assert(bad.damaged.length > 0, 'the damaged payload was not kept');
+  store.clear();
+  assertEqual(Vault.read(storage, 'taskmeet-vault-v1', 'daydoc-preview-v2').state, 'empty', 'an empty store was not empty');
+});
+
+/* ---- threat-model claims ---- */
+test('the shipped scripts contain no eval, no Function constructor and no document.write', () => {
+  const files = fs.readdirSync(path.join(APP, 'js')).filter(name => name.endsWith('.js'));
+  const offenders = [];
+  files.forEach(name => {
+    const source = fs.readFileSync(path.join(APP, 'js', name), 'utf8');
+    if (/\beval\s*\(/.test(source)) offenders.push(`${name}: eval`);
+    if (/new\s+Function\s*\(/.test(source)) offenders.push(`${name}: new Function`);
+    if (/document\.write\s*\(/.test(source)) offenders.push(`${name}: document.write`);
+  });
+  assertEqual(offenders, [], 'dynamic code execution found');
+});
+
+test('no shipped script loads anything from another origin', () => {
+  const files = fs.readdirSync(path.join(APP, 'js')).filter(name => name.endsWith('.js'));
+  const offenders = files.filter(name => /https?:\/\/(?!www\.w3\.org)/.test(fs.readFileSync(path.join(APP, 'js', name), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')));
+  assertEqual(offenders, [], 'a script references another origin');
+});
+
+test('the app declares no inline event handlers', () => {
+  const source = read('index.html');
+  assert(!/\son[a-z]+\s*=\s*"/i.test(source), 'an inline event handler was found');
+});
+
 /* ------------------------------------------------------------------ */
 process.stdout.write(`\n${passed} passed, ${failures.length} failed\n`);
 if (failures.length) {

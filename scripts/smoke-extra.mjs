@@ -81,6 +81,30 @@ try {
   check('the waiting-on board groups by person and skips completed work', boardFacts.groups === 2 && boardFacts.legal && boardFacts.doneExcluded && /3 waiting/.test(boardFacts.count), JSON.stringify(boardFacts));
   await board.close();
 
+  // ---- two tabs: the idle one adopts the write instead of asking
+  const first = await browser.newPage();
+  const second = await browser.newPage();
+  for (const tab of [first, second]) {
+    await tab.setViewport({ width: 1280, height: 900 });
+    await tab.goto(base, { waitUntil: 'load' });
+    await new Promise(resolve => setTimeout(resolve, 400));
+    await tab.evaluate(() => document.querySelector('#skipWelcome')?.click());
+  }
+  await first.evaluate(() => {
+    const vault = window.TaskMeetVault.unseal(localStorage.getItem('taskmeet-vault-v1')).vault || {};
+    vault.tasks = [...(vault.tasks || []), { id: 'tab-task', text: 'Written in the first tab', done: false }];
+    localStorage.setItem('taskmeet-vault-v1', window.TaskMeetVault.seal(vault));
+  });
+  await new Promise(resolve => setTimeout(resolve, 700));
+  const adopted = await second.evaluate(() => ({
+    rows: [...document.querySelectorAll('#taskList')].map(node => node.textContent).join(' '),
+    toast: document.querySelector('#toast')?.textContent || '',
+    mergeOpen: Boolean(document.querySelector('#mergeBoth'))
+  }));
+  check('the other tab picks up a write it did not make', /Written in the first tab/.test(adopted.rows) && !adopted.mergeOpen, JSON.stringify({ toast: adopted.toast.slice(0, 60), mergeOpen: adopted.mergeOpen }));
+  await first.close();
+  await second.close();
+
   // ---- the meeting review checklist
   const review = await browser.newPage();
   await review.setViewport({ width: 1280, height: 900 });

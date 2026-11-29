@@ -4,7 +4,7 @@ The pending page. Every row is a claim with the command that proves it. Run the 
 
 Repo: <https://github.com/drsamonline/TaskMeet> · App: `docs/play/` · Landing: `docs/index.html` · Release: [v1.0.0](https://github.com/drsamonline/TaskMeet/releases/tag/v1.0.0)
 
-_Updated: 29 November 2026 · release 1.11.0 · 84 tracked files_
+_Updated: 29 November 2026 · release 1.12.0 · 85 tracked files_
 
 ## 1. Done
 
@@ -98,6 +98,11 @@ _Updated: 29 November 2026 · release 1.11.0 · 84 tracked files_
 | 86 | Coverage floor 90/85/70, measured 94.4% lines | `npm run test:coverage` |
 | 87 | Three accessible-name mismatches fixed | axe clean on desktop and iPhone profiles |
 | 88 | Suite split: `smoke` + `smoke:extra` under the time ceiling | 75 + 3 checks, both complete |
+| 89 | Vault checksum on write, quarantine on damage, older copy used if intact | unit → 3 integrity assertions |
+| 90 | Review reminder three days before a decision's review | `#remindReview` in the decision entry |
+| 91 | Threat-model claims asserted, not described | unit → no eval / new Function / document.write / cross-origin / inline handlers |
+| 92 | Two-tab adoption checked in the browser | `npm run smoke:extra` → `the other tab picks up a write it did not make` |
+| 93 | Cross-tab comparison fixed for sealed payloads | `sealedSelf` baseline at boot |
 
 ## 2. Left — blocked on a human or a credential
 

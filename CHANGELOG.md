@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.12.0 — 29 November 2026
+
+Twelfth batch: the vault can tell damage from absence, a decision can remind you
+before its own review, and the threat model is tested rather than described.
+
+### Added
+
+- **A checksum on every vault write.** The payload is stored as `{body, checksum}`
+  with an FNV-1a digest of the body. On load a mismatch means the write was cut off
+  or edited, so the damaged bytes are copied to `taskmeet-vault-damaged`, the older
+  copy is used if it is intact, and the app says which happened. Before this, a
+  truncated vault was indistinguishable from no vault and quietly came back as the
+  sample data. An unsealed vault from an older build still loads.
+- **A review reminder on a decision**: *Remind me 3 days before the review* creates a
+  reminder three days ahead of the decision's own review date, undoable.
+- **The threat model is tested**: no `eval`, no `new Function`, no `document.write`,
+  no cross-origin reference in any shipped script, and no inline event handlers in
+  the shell — each an assertion in `tests/test.mjs` rather than a paragraph in
+  `SECURITY.md`.
+- A two-tab browser check: an idle tab adopts another tab's write without asking.
+
+### Fixed
+
+- The cross-tab listener compared the stored payload against the in-memory vault; once
+  writes were sealed, every write looked like a conflict and opened the merge dialog.
+  An untouched tab now seeds its baseline at boot and adopts cleanly.
+
+### Verified
+
+- `node tests/test.mjs` — 96 checks.
+- `node scripts/smoke.mjs` — 75 checks.
+- `node scripts/smoke-extra.mjs` — 4 checks.
+
 ## 1.11.0 — 29 November 2026
 
 Eleventh batch: the waiting-on board, an editable review checklist, Lighthouse and

@@ -17,7 +17,9 @@
   let dragTaskId = null;
   let undo = null;
   let storageErrorShown = false;
-  let lastSavedPayload = null; // what this tab last wrote, to tell ours from theirs
+  // What this tab last wrote, to tell ours from theirs. Seeded from the loaded state so
+  // an untouched tab counts as clean rather than as having unsaved changes.
+  let lastSavedPayload = null;
   // Blobs whose metadata was removed but whose record is still undoable.
   const pendingBlobDeletes = new Map();
   const storyObjectUrls = new Set();
@@ -50,6 +52,7 @@
     : { raw: {}, fromLegacy: false };
   let state;
   let migration = { changed: false, from: null, to: null, ahead: false };
+  let vaultDamage = '';
   try {
     const merged = { ...initialState, ...vaultRead.raw };
     if (window.TaskMeetVault?.migrate) {
@@ -122,6 +125,8 @@
     });
   }
 
+  lastSavedPayload = window.TaskMeetVault?.seal ? window.TaskMeetVault.seal(state) : JSON.stringify(state);
+
   function save() {
     searchIndex = null; // the vault changed; rebuilt lazily on the next query
     renderStats();
@@ -129,7 +134,7 @@
     renderWaitingBoard();
     try {
       state.schemaVersion = window.TaskMeetVault?.SCHEMA || 2;
-      const payload = JSON.stringify(state);
+      const payload = window.TaskMeetVault?.seal ? window.TaskMeetVault.seal(state) : JSON.stringify(state);
       localStorage.setItem(STORAGE_KEY, payload);
       localStorage.setItem(LEGACY_STORAGE_KEY, payload);
       lastSavedPayload = payload;
@@ -1058,11 +1063,35 @@
            const linkedTasks = state.tasks.filter(task => task.decisionId === d[0]);
       const linkedNote = meta.sourceNoteId ? state.inbox.find(note => note.id === meta.sourceNoteId) : null;
      const tasksMarkup = linkedTasks.length ? linkedTasks.map(task => `<div class="flex items-center justify-between gap-2 border-t border-[var(--color-line)] py-2 text-[11px]"><span>${escapeHTML(task.text)}${task.owner ? ` <span class="on-accent-soft">· ${escapeHTML(task.owner)}</span>` : ''}</span><span class="text-[9px] ${task.done ? 'text-[var(--color-primary)]' : 'text-[var(--color-warn)]'}">${task.done ? 'Done' : 'Open'}</span></div>`).join('') : '<p class="text-[10px] on-accent-soft">No linked follow-up yet.</p>';
-     openModal(d[1], `<div class="flex items-center justify-between mb-4"><span class="font-mono text-[11px] text-[var(--color-primary)]">${escapeHTML(d[0])}</span><span class="text-[10px] px-2 py-1 rounded-full bg-[var(--color-accent)] on-accent">${escapeHTML(d[2])}</span></div><div class="grid grid-cols-2 gap-3 mb-4"><div class="bg-[var(--color-accent)] rounded-lg p-3"><div class="text-[9px] uppercase tracking-wider on-accent-soft">Recorded</div><div class="text-[11px] mt-1">${escapeHTML(d[3])}</div></div><div class="bg-[var(--color-accent)] rounded-lg p-3"><div class="text-[9px] uppercase tracking-wider on-accent-soft">Confidence</div><div class="text-[11px] mt-1">${escapeHTML(meta.confidence || 'Confirmed')}</div></div></div><p class="text-[12px] leading-relaxed text-[var(--color-text)]">${escapeHTML(d[5])}</p>${meta.alternatives ? `<div class="mt-3 rounded-lg bg-[var(--color-accent)] p-3"><div class="text-[9px] uppercase tracking-wider on-accent-soft">Alternatives considered</div><p class="text-[11px] mt-1 mb-0">${escapeHTML(meta.alternatives)}</p></div>` : ''}${linkedNote ? `<button type="button" id="openDecisionSource" class="mt-3 text-[10px] text-[var(--color-primary)] font-semibold">Open source meeting note →</button>` : ''}<div class="mt-2 flex flex-wrap gap-3"><button type="button" id="searchDecisionContext" class="text-[10px] font-semibold text-[var(--color-primary)]">Find related context</button><button type="button" id="exportDecisionThread" class="text-[10px] font-semibold text-[var(--color-primary)]">Export this thread</button><button type="button" id="printDecisionThread" class="text-[10px] font-semibold text-[var(--color-primary)]">Print this thread</button></div><div class="mt-4 rounded-xl border border-[var(--color-line)] p-3"><div class="flex items-center justify-between gap-2"><h3 class="m-0 text-[11px] font-semibold">Follow-through</h3><span class="text-[9px] on-accent-soft">${linkedTasks.filter(task => !task.done).length} open</span></div>${tasksMarkup}<button type="button" id="linkDecisionTask" class="mt-2 text-[10px] font-semibold text-[var(--color-primary)]">+ Link a next step</button></div><div class="mt-4 grid gap-3 sm:grid-cols-2"><label class="text-[10px] font-semibold">Check-in<select id="decisionHealth" class="mt-1 block w-full rounded-lg border border-[var(--color-line)] bg-white px-2 py-2 text-[11px]"><option ${meta.health !== 'Needs attention' ? 'selected' : ''}>On track</option><option ${meta.health === 'Needs attention' ? 'selected' : ''}>Needs attention</option></select></label><label class="text-[10px] font-semibold">Review date<input id="decisionReviewDue" type="date" value="${escapeHTML(meta.reviewDue || '')}" class="mt-1 block w-full rounded-lg border border-[var(--color-line)] bg-white px-2 py-2 text-[11px]"></label></div><div class="mt-4 rounded-xl border border-[var(--color-line)] p-3"><h3 class="m-0 text-[11px] font-semibold">What this replaces</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">Link the decision this one supersedes. The older entry is marked Superseded and points back here.</p><label class="block text-[10px] font-semibold">Supersedes<select id="decisionSupersedes" class="mt-1 block w-full rounded-lg border border-[var(--color-line)] bg-white px-2 py-2 text-[11px]"><option value="">Nothing — this stands on its own</option>${state.decisions.filter(other => other[0] !== d[0]).map(other => `<option value="${escapeHTML(other[0])}" ${meta.supersedes === other[0] ? 'selected' : ''}>${escapeHTML(other[0])} · ${escapeHTML(String(other[1]).slice(0, 48))}</option>`).join('')}</select></label>${meta.supersededBy ? `<button type="button" id="openSuccessor" class="mt-2 text-[10px] font-semibold text-[var(--color-primary)]">Replaced by ${escapeHTML(meta.supersededBy)} — open it →</button>` : ''}${meta.supersedes ? `<div class="mt-1 text-[10px] on-accent-soft">This entry replaced ${escapeHTML(meta.supersedes)}.</div>` : ''}</div>${attachmentMarkup('decision', d[0])}${filePicker('decisionDetailFiles', 'Attach evidence')}<div class="flex flex-wrap gap-2 mt-4"><button id="saveDecisionCheckin" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[10px] font-semibold text-[var(--color-primary)]">Save check-in</button>${d[2] === 'Proposed' ? '<button id="approveDecision" class="rounded-lg bg-[var(--color-primary)] text-[var(--color-primary-contrast)] px-3 py-2 text-[10px] font-semibold">Accept decision</button>' : ''}</div>`);
+     openModal(d[1], `<div class="flex items-center justify-between mb-4"><span class="font-mono text-[11px] text-[var(--color-primary)]">${escapeHTML(d[0])}</span><span class="text-[10px] px-2 py-1 rounded-full bg-[var(--color-accent)] on-accent">${escapeHTML(d[2])}</span></div><div class="grid grid-cols-2 gap-3 mb-4"><div class="bg-[var(--color-accent)] rounded-lg p-3"><div class="text-[9px] uppercase tracking-wider on-accent-soft">Recorded</div><div class="text-[11px] mt-1">${escapeHTML(d[3])}</div></div><div class="bg-[var(--color-accent)] rounded-lg p-3"><div class="text-[9px] uppercase tracking-wider on-accent-soft">Confidence</div><div class="text-[11px] mt-1">${escapeHTML(meta.confidence || 'Confirmed')}</div></div></div><p class="text-[12px] leading-relaxed text-[var(--color-text)]">${escapeHTML(d[5])}</p>${meta.alternatives ? `<div class="mt-3 rounded-lg bg-[var(--color-accent)] p-3"><div class="text-[9px] uppercase tracking-wider on-accent-soft">Alternatives considered</div><p class="text-[11px] mt-1 mb-0">${escapeHTML(meta.alternatives)}</p></div>` : ''}${linkedNote ? `<button type="button" id="openDecisionSource" class="mt-3 text-[10px] text-[var(--color-primary)] font-semibold">Open source meeting note →</button>` : ''}<div class="mt-2 flex flex-wrap gap-3"><button type="button" id="searchDecisionContext" class="text-[10px] font-semibold text-[var(--color-primary)]">Find related context</button><button type="button" id="exportDecisionThread" class="text-[10px] font-semibold text-[var(--color-primary)]">Export this thread</button><button type="button" id="printDecisionThread" class="text-[10px] font-semibold text-[var(--color-primary)]">Print this thread</button></div><div class="mt-4 rounded-xl border border-[var(--color-line)] p-3"><div class="flex items-center justify-between gap-2"><h3 class="m-0 text-[11px] font-semibold">Follow-through</h3><span class="text-[9px] on-accent-soft">${linkedTasks.filter(task => !task.done).length} open</span></div>${tasksMarkup}<button type="button" id="linkDecisionTask" class="mt-2 text-[10px] font-semibold text-[var(--color-primary)]">+ Link a next step</button></div><div class="mt-4 grid gap-3 sm:grid-cols-2"><label class="text-[10px] font-semibold">Check-in<select id="decisionHealth" class="mt-1 block w-full rounded-lg border border-[var(--color-line)] bg-white px-2 py-2 text-[11px]"><option ${meta.health !== 'Needs attention' ? 'selected' : ''}>On track</option><option ${meta.health === 'Needs attention' ? 'selected' : ''}>Needs attention</option></select></label><label class="text-[10px] font-semibold">Review date<input id="decisionReviewDue" type="date" value="${escapeHTML(meta.reviewDue || '')}" class="mt-1 block w-full rounded-lg border border-[var(--color-line)] bg-white px-2 py-2 text-[11px]"></label></div><button id="remindReview" type="button" class="mt-3 rounded-lg border border-[var(--color-line)] px-3 py-2 text-[10px] font-semibold text-[var(--color-primary)]">Remind me 3 days before the review</button><div class="mt-4 rounded-xl border border-[var(--color-line)] p-3"><h3 class="m-0 text-[11px] font-semibold">What this replaces</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">Link the decision this one supersedes. The older entry is marked Superseded and points back here.</p><label class="block text-[10px] font-semibold">Supersedes<select id="decisionSupersedes" class="mt-1 block w-full rounded-lg border border-[var(--color-line)] bg-white px-2 py-2 text-[11px]"><option value="">Nothing — this stands on its own</option>${state.decisions.filter(other => other[0] !== d[0]).map(other => `<option value="${escapeHTML(other[0])}" ${meta.supersedes === other[0] ? 'selected' : ''}>${escapeHTML(other[0])} · ${escapeHTML(String(other[1]).slice(0, 48))}</option>`).join('')}</select></label>${meta.supersededBy ? `<button type="button" id="openSuccessor" class="mt-2 text-[10px] font-semibold text-[var(--color-primary)]">Replaced by ${escapeHTML(meta.supersededBy)} — open it →</button>` : ''}${meta.supersedes ? `<div class="mt-1 text-[10px] on-accent-soft">This entry replaced ${escapeHTML(meta.supersedes)}.</div>` : ''}</div>${attachmentMarkup('decision', d[0])}${filePicker('decisionDetailFiles', 'Attach evidence')}<div class="flex flex-wrap gap-2 mt-4"><button id="saveDecisionCheckin" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[10px] font-semibold text-[var(--color-primary)]">Save check-in</button>${d[2] === 'Proposed' ? '<button id="approveDecision" class="rounded-lg bg-[var(--color-primary)] text-[var(--color-primary-contrast)] px-3 py-2 text-[10px] font-semibold">Accept decision</button>' : ''}</div>`);
            $('#openDecisionSource')?.addEventListener('click', () => { closeModal(); noteDetail(state.inbox.indexOf(linkedNote)); });
       $('#searchDecisionContext')?.addEventListener('click', () => searchDecisionContext(d));
       $('#exportDecisionThread')?.addEventListener('click', () => exportDecisionThread(d, linkedNote, linkedTasks));
       $('#printDecisionThread')?.addEventListener('click', () => printDocument('modal'));
+      // G5: a check-in reminder that follows the decision's own review date.
+      $('#remindReview')?.addEventListener('click', () => {
+        const reviewDue = meta.reviewDue;
+        if (!reviewDue) {
+          notify('Set a review date first, then I can remind you before it.');
+          return;
+        }
+        const when = new Date(`${reviewDue}T09:00:00`);
+        when.setDate(when.getDate() - 3);
+        if (when.getTime() < Date.now()) when.setTime(Date.now() + 60 * 60_000);
+        remember('Review reminder added');
+        state.reminders.push({
+          id: Date.now(),
+          text: `Review ${d[0]} · ${String(d[1] || '').slice(0, 60)}`,
+          due: when.toISOString(),
+          done: false,
+          decisionId: d[0]
+        });
+        save();
+        renderNotificationBadge();
+        scheduleReminderCheck();
+        closeModal();
+        notify(`Reminder set for ${when.toLocaleDateString()}, three days before the review.`, { action: 'Undo', onAction: applyUndo });
+      });
       if (query) markMatch(panel, query);
       $('#openSuccessor')?.addEventListener('click', () => {
         const successor = state.decisions.findIndex(decision => decision[0] === meta.supersededBy);
@@ -2463,12 +2492,18 @@
   // person choose which copy to keep.
   window.addEventListener('storage', event => {
     if (!event.key || (event.key !== STORAGE_KEY && event.key !== LEGACY_STORAGE_KEY)) return;
-    if (!event.newValue || event.newValue === JSON.stringify(state)) return;
+    const sealedSelf = window.TaskMeetVault?.seal ? window.TaskMeetVault.seal(state) : JSON.stringify(state);
+    if (!event.newValue || event.newValue === sealedSelf) return;
     // Nothing unsaved here means nothing to lose: take the other tab's vault and
     // re-render, instead of asking the person to reload. With local changes, ask.
-    if (lastSavedPayload && JSON.stringify(state) === lastSavedPayload) {
+    if (lastSavedPayload && sealedSelf === lastSavedPayload) {
       try {
-        state = JSON.parse(event.newValue);
+        // The stored payload is sealed; adopt the vault inside it, not the envelope.
+        const incoming = window.TaskMeetVault?.unseal
+          ? window.TaskMeetVault.unseal(event.newValue)
+          : { vault: JSON.parse(event.newValue), state: 'ok' };
+        if (!incoming.vault) throw new Error('unreadable');
+        state = incoming.vault;
         lastSavedPayload = event.newValue;
         searchIndex = null;
         const view = $('#crumb')?.textContent?.trim() || 'Today';
@@ -2488,7 +2523,7 @@
     // reload throws away whichever tab the person is not looking at.
     let theirs = null;
     try {
-      theirs = JSON.parse(event.newValue);
+      theirs = window.TaskMeetVault?.unseal ? window.TaskMeetVault.unseal(event.newValue).vault : JSON.parse(event.newValue);
     } catch (_) {
       notify('This vault changed in another tab and could not be read.', { action: 'Reload', onAction: () => window.location.reload() });
       return;
@@ -2498,6 +2533,14 @@
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) checkReminders();
   });
+  if (vaultRead.damaged) {
+    try {
+      localStorage.setItem('taskmeet-vault-damaged', vaultRead.damaged);
+    } catch (_) { /* If it cannot be copied, the original is still in place. */ }
+    notify(vaultRead.state === 'corrupt'
+      ? 'The saved vault failed its integrity check. It is untouched and copied to taskmeet-vault-damaged; this session started from the sample vault.'
+      : 'The newest copy of the vault was damaged; the previous copy was loaded and the damaged one kept as taskmeet-vault-damaged.');
+  }
   if (migration.changed && migration.from) {
     notify(`Vault upgraded from schema ${migration.from} to ${migration.to}.`, { system: false });
   } else if (migration.ahead) {

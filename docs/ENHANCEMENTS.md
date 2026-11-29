@@ -18,7 +18,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | A5 | Migrate IndexedDB database name `daydoc-visual-story` → `taskmeet-media` with a copy step | Legacy name is a migration hazard and leaks the old product name to DevTools users | M | Med | P2 | open |
 | A6 | Attachments: orphan sweep on load (metadata without a blob, blob without metadata) | Half-deleted records accumulate silently | S | Low | P2 | open |
 | A7 | Schema version field with a migration path and tests | The shape had drifted once already; a version 1 vault is now upgraded on load and a newer one is left alone | M | Med | P2 | done |
-| A8 | Guard `JSON.parse` of localStorage against a partial write (checksum) | A truncated write today throws and resets to sample data | S | Low | P3 | open |
+| A8 | Guard the vault read against a partial write (checksum + quarantine) | A truncated write was indistinguishable from no vault | S | Low | P3 | done |
 
 ## B. Offline and PWA
 
@@ -84,7 +84,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | G2 | Import `.ics` back into reminders (round trip) | Export existed; the return path did not | M | Med | P2 | done |
 | G3 | Time-zone-correct all-day review dates in export | `X-WR-TIMEZONE` said UTC while the dates were local; it now names the resolved zone | S | Low | P2 | done |
 | G4 | Notification action buttons ("Mark done", "Snooze 1 hour") via the service worker | Actions were in-app only; they now travel with the notification and route back | M | Med | P3 | done |
-| G5 | Reminder templates tied to a decision's review cadence | Review dates are manual | S | Low | P3 | open |
+| G5 | Reminder tied to a decision's review cadence | Review dates had no reminder of their own | S | Low | P3 | done |
 
 ## H. Export, import and portability
 
@@ -141,7 +141,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | L2 | CSP meta tag (`default-src 'self'`) | No defence-in-depth against a missed escape | S | Med | P1 | done |
 | L3 | `Referrer-Policy` via a meta tag; `X-Content-Type-Options` documented as a host header | A meta tag cannot set nosniff, so the page asks for no referrer and the rest is stated plainly | S | Low | P2 | done |
 | L4 | Fuzz the `escapeHTML` paths and snippet renderer | XSS is the main remaining code-level risk | M | Low | P2 | open |
-| L5 | Document the threat model in SECURITY.md (done) and test its claims | Claims are cheap; a test is not | S | Low | P3 | open |
+| L5 | Test the threat model's claims instead of describing them | The claims were prose in SECURITY.md; they are assertions now | S | Low | P3 | done |
 
 ## M. Testing and CI
 
@@ -197,6 +197,6 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | Blocked on a human | 3 (I8 screen reader, O1 Pages, O2 repo metadata) |
 | Cancelled | 1 (O3 second host — GitHub Pages only) |
 | Declined with evidence | 1 (J4 theme CSS split — measured at 32 KB gzipped total) |
-| Done | 65 (A0, A1, A2, A3, A4, A7, B6, C1, C2, C3, C5, C6, D1, D2, D3, D4, D6, D7, E1, E2, E3, E4, E5, E6, F1, F3, F4, F5, F6, G1, G2, G3, G4, H2, H3, H4, I1, I2, I3, I4, I5, I6, I7, J1, J2, J5, K2, K8, L2, L3, M1, M2, M3, M4, M5, M6, N1, N2, N3, N5, N6, O5, O6) |
+| Done | 68 (A0, A1, A2, A3, A4, A7, A8, B6, C1, C2, C3, C5, C6, D1, D2, D3, D4, D6, D7, E1, E2, E3, E4, E5, E6, F1, F3, F4, F5, F6, G1, G2, G3, G4, G5, H2, H3, H4, I1, I2, I3, I4, I5, I6, I7, J1, J2, J5, K2, K8, L2, L3, L5, M1, M2, M3, M4, M5, M6, N1, N2, N3, N5, N6, O5, O6) |
 
 Counted from this file, not estimated: every row whose first cell matches `[A-P]<n>`. Re-run the count after editing.

@@ -110,8 +110,11 @@ npm run build:css      # regenerate docs/play/css/tailwind.css after changing cl
 ## Test
 
 ```bash
-npm test                   # 90 checks, no dependencies: assets, offline cache, search, calendar, markdown, undo, vault
-npm run smoke              # 76 checks in a real browser (needs Chrome + puppeteer-core)
+npm test                   # 96 checks, no dependencies: assets, search, calendar, markdown, undo, vault, threat model
+npm run test:coverage      # the same, with a 90% line / 85% function / 70% branch floor
+npm run smoke              # 75 checks in a real browser (needs Chrome + puppeteer-core)
+npm run smoke:extra        # 4 slower browser checks: two tabs, the board, the checklist
+npm run lighthouse         # accessibility, best practices and SEO against floors
 npm run screenshots        # docs/screens/*.png + docs/screens/manifest.json
 npm run screenshots:check  # exit 1 if a view's structure changed
 ```

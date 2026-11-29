@@ -301,7 +301,7 @@ try {
   });
   await new Promise(resolve => setTimeout(resolve, 500));
   const afterComplete = await page.evaluate(() => {
-    const stored = JSON.parse(localStorage.getItem('taskmeet-vault-v1'));
+    const stored = window.TaskMeetVault.unseal(localStorage.getItem('taskmeet-vault-v1')).vault;
     const copies = stored.tasks.filter(task => task.text === 'Weekly review of the ledger');
     const open = copies.filter(task => !task.done);
     return {
@@ -316,7 +316,7 @@ try {
   // ---- the Done filter reads as an archive, grouped by month
   await tap(page, '.sidebar-link[data-view="Today"]');
   await page.evaluate(() => {
-    const stored = JSON.parse(localStorage.getItem('taskmeet-vault-v1'));
+    const stored = window.TaskMeetVault.unseal(localStorage.getItem('taskmeet-vault-v1')).vault;
     stored.tasks = [
       { id: 'a1', text: 'Finished this week', done: true, completedAt: new Date().toISOString() },
       { id: 'a2', text: 'Finished last month', done: true, completedAt: new Date(Date.now() - 40 * 86400000).toISOString() },
@@ -354,12 +354,12 @@ try {
     'END:VCALENDAR'
   ].join('\r\n'));
   await tap(page, '.sidebar-link[data-view="Settings"]');
-  const remindersBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('taskmeet-vault-v1')).reminders.length);
+  const remindersBefore = await page.evaluate(() => window.TaskMeetVault.unseal(localStorage.getItem('taskmeet-vault-v1')).vault.reminders.length);
   const icsInput = await page.waitForSelector('#calendarFile');
   await icsInput.uploadFile(icsFile);
   await new Promise(resolve => setTimeout(resolve, 600));
   const importResult = await page.evaluate(() => {
-    const stored = JSON.parse(localStorage.getItem('taskmeet-vault-v1'));
+    const stored = window.TaskMeetVault.unseal(localStorage.getItem('taskmeet-vault-v1')).vault;
     return { reminders: stored.reminders.length, found: stored.reminders.some(item => item.text === 'Imported from a calendar') };
   });
   check('a calendar file imports as reminders', importResult.reminders === remindersBefore + 1 && importResult.found, JSON.stringify({ before: remindersBefore, after: importResult }));
@@ -408,10 +408,10 @@ try {
   await new Promise(resolve => setTimeout(resolve, 550));
   await snoozePage.evaluate(() => document.querySelector('#notificationBtn')?.click());
   await new Promise(resolve => setTimeout(resolve, 400));
-  const beforeSnooze = await snoozePage.evaluate(() => JSON.parse(localStorage.getItem('taskmeet-vault-v1')).reminders[0].due);
+  const beforeSnooze = await snoozePage.evaluate(() => window.TaskMeetVault.unseal(localStorage.getItem('taskmeet-vault-v1')).vault.reminders[0].due);
   await snoozePage.evaluate(() => document.querySelector('.snooze-reminder[data-minutes="60"]')?.click());
   await new Promise(resolve => setTimeout(resolve, 500));
-  const afterSnooze = await snoozePage.evaluate(() => JSON.parse(localStorage.getItem('taskmeet-vault-v1')).reminders[0].due);
+  const afterSnooze = await snoozePage.evaluate(() => window.TaskMeetVault.unseal(localStorage.getItem('taskmeet-vault-v1')).vault.reminders[0].due);
   check('a reminder can be snoozed', new Date(afterSnooze) > new Date(beforeSnooze) && new Date(afterSnooze) - new Date(beforeSnooze) > 50 * 60_000, `${beforeSnooze} → ${afterSnooze}`);
   await snoozePage.close();
   await page.evaluate(vault => localStorage.setItem('taskmeet-vault-v1', vault), vaultBeforeSnooze);
@@ -481,7 +481,7 @@ try {
   await ledgerPage.evaluate(() => document.querySelector('#ledgerAcceptAll')?.click());
   await new Promise(resolve => setTimeout(resolve, 500));
   const accepted = await ledgerPage.evaluate(() => {
-    const stored = JSON.parse(localStorage.getItem('taskmeet-vault-v1'));
+    const stored = window.TaskMeetVault.unseal(localStorage.getItem('taskmeet-vault-v1')).vault;
     return stored.decisions.filter(decision => decision[2] === 'Proposed').length;
   });
   check('accept proposed takes them all at once', accepted === 0, `${accepted} still proposed`);
@@ -494,7 +494,7 @@ try {
 
   // ---- the Today cards are computed, not written into the markup
   const stats = await page.evaluate(() => {
-    const stored = JSON.parse(localStorage.getItem('taskmeet-vault-v1') || '{}');
+    const stored = window.TaskMeetVault.unseal(localStorage.getItem('taskmeet-vault-v1')).vault || {};
     return {
       shown: document.querySelector('#statDecisions')?.textContent?.trim() || '',
       inVault: String((stored.decisions || []).length),
@@ -562,10 +562,10 @@ try {
   // An earlier check left the Done filter on; the reorder test needs the open list.
   await page.evaluate(() => document.querySelector('.task-filter[data-task-filter="all"]')?.click());
   await new Promise(resolve => setTimeout(resolve, 400));
-  const orderBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('taskmeet-vault-v1')).tasks.map(task => task.id));
+  const orderBefore = await page.evaluate(() => window.TaskMeetVault.unseal(localStorage.getItem('taskmeet-vault-v1')).vault.tasks.map(task => task.id));
   await page.evaluate(() => document.querySelectorAll('#taskList .move-task[data-direction="1"]')[0]?.click());
   await new Promise(resolve => setTimeout(resolve, 400));
-  const orderAfter = await page.evaluate(() => JSON.parse(localStorage.getItem('taskmeet-vault-v1')).tasks.map(task => task.id));
+  const orderAfter = await page.evaluate(() => window.TaskMeetVault.unseal(localStorage.getItem('taskmeet-vault-v1')).vault.tasks.map(task => task.id));
   check('a follow-up can be moved in the list', orderBefore[0] !== orderAfter[0] && orderAfter.length === orderBefore.length, `${orderBefore.slice(0,2)} → ${orderAfter.slice(0,2)}`);
 
   // ---- markdown export builder, in the page
@@ -610,7 +610,7 @@ try {
   check('restoring a backup shows the diff first', restoreDiff.open && restoreDiff.table && restoreDiff.confirm && /Decisions/.test(restoreDiff.text), JSON.stringify(restoreDiff).slice(0, 200));
   await page.evaluate(() => document.querySelector('#restoreCancel')?.click());
   await new Promise(resolve => setTimeout(resolve, 300));
-  const stillHere = await page.evaluate(() => JSON.parse(localStorage.getItem('taskmeet-vault-v1')).decisions.length);
+  const stillHere = await page.evaluate(() => window.TaskMeetVault.unseal(localStorage.getItem('taskmeet-vault-v1')).vault.decisions.length);
   check('cancelling the restore changes nothing', stillHere !== 1, `decisions now ${stillHere}`);
   fs.rmSync(backupFile, { force: true });
 
