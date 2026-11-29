@@ -4,7 +4,7 @@ The pending page. Every row is a claim with the command that proves it. Run the 
 
 Repo: <https://github.com/drsamonline/TaskMeet> · App: `docs/play/` · Landing: `docs/index.html` · Release: [v1.0.0](https://github.com/drsamonline/TaskMeet/releases/tag/v1.0.0)
 
-_Updated: 29 November 2026 · release 1.4.0 · 65 tracked files_
+_Updated: 29 November 2026 · release 1.5.0 · 67 tracked files_
 
 ## 1. Done
 
@@ -58,6 +58,12 @@ _Updated: 29 November 2026 · release 1.4.0 · 65 tracked files_
 | 46 | CSV export of the ledger | smoke → `the ledger exports as CSV` (real download) | done |
 | 47 | Reminder snooze 15 m / 1 h / tomorrow, with undo | smoke → `a reminder can be snoozed` | done |
 | 48 | `prefers-reduced-motion`, live search count, 320 px check | smoke → `no horizontal overflow at 320px` | done |
+| 49 | Restore shows a diff before replacing the vault | smoke → `restoring a backup shows the diff first`, `cancelling the restore changes nothing` | done |
+| 50 | Paste from clipboard on the capture sheet | smoke → `the capture sheet offers paste and a field` | done |
+| 51 | Confidence per extracted decision | `meeting-confidence` select; saved into `meta.confidence` | done |
+| 52 | An idle tab adopts another tab's write | `lastSavedPayload` comparison in the storage listener | done |
+| 53 | Helpers moved to `js/format.js` with tests | unit → 6 format assertions | done |
+| 54 | Release notes generated from CHANGELOG | `node scripts/changelog.mjs` → section for VERSION | done |
 
 ## 2. Left — blocked on a human or a credential
 
@@ -67,7 +73,7 @@ _Updated: 29 November 2026 · release 1.4.0 · 65 tracked files_
 | B2 | Repo description, homepage, topics | `gh api -X PATCH repos/…` → `403 Resource not accessible by integration` | You | Settings → edit Description + Website + Topics |
 | B3 | Install prompt on real devices | No iOS/Android hardware here; headless Chromium only | You | Open on a phone, Add to Home Screen, report what renders |
 | B4 | Real screen-reader pass | No screen reader in this sandbox | You | VoiceOver / NVDA over Today → Ledger → Search |
-| B5 | Second host (Netlify mirror) | Four Netlify sites exist, none is TaskMeet; the deploy tool needs a site id and says a new site must be confirmed by you | You | Reply "new Netlify site" or give a site id |
+| B5 | ~~Second host (Netlify mirror)~~ | Cancelled: GitHub Pages only, by your decision on 29 Nov 2026 | — | Nothing to do |
 
 ## 3. Left — mine to do, not yet done
 

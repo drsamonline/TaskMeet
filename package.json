@@ -1,6 +1,6 @@
 {
   "name": "taskmeet",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Turn meeting notes into a decision ledger and the follow-ups that hold it up. Private, offline, no account.",
   "keywords": [
     "offline",
@@ -26,7 +26,8 @@
     "serve": "node scripts/serve.mjs",
     "build:css": "tailwindcss -c build/tailwind.config.js -i build/in.css -o docs/play/css/tailwind.css --minify",
     "verify": "npm test && npm run smoke",
-    "pack": "node scripts/pack.mjs"
+    "pack": "node scripts/pack.mjs",
+    "changelog": "node scripts/changelog.mjs"
   },
   "devDependencies": {
     "puppeteer-core": "^23.0.0",

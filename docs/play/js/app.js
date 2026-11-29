@@ -16,6 +16,7 @@
   let searchIndex = null;
   let undo = null;
   let storageErrorShown = false;
+  let lastSavedPayload = null; // what this tab last wrote, to tell ours from theirs
   // Blobs whose metadata was removed but whose record is still undoable.
   const pendingBlobDeletes = new Map();
   const storyObjectUrls = new Set();
@@ -119,19 +120,14 @@
       const payload = JSON.stringify(state);
       localStorage.setItem(STORAGE_KEY, payload);
       localStorage.setItem(LEGACY_STORAGE_KEY, payload);
+      lastSavedPayload = payload;
     } catch (error) {
       handleStorageError(error);
     }
     scheduleReminderCheck();
   }
 
-  function isQuotaError(error) {
-    if (!error) return false;
-    return error.name === 'QuotaExceededError' ||
-      error.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
-      error.code === 22 ||
-      error.code === 1014;
-  }
+  const isQuotaError = error => (window.TaskMeetFormat ? window.TaskMeetFormat.isQuotaError(error) : false);
 
   async function storageEstimate() {
     try {
@@ -394,13 +390,30 @@
   }
 
   function capture() {
-         openModal('Quick capture', `<p class="text-[12px] on-accent-soft mt-0 mb-4">Save a thought to your local inbox. Nothing leaves this browser.</p>        <textarea id="captureText" autofocus rows="5" placeholder="A decision, a meeting note, something to remember…" class="w-full rounded-xl border border-[var(--color-line)] p-3.5 text-[13px] outline-none focus:border-[var(--color-primary)] resize-y"></textarea><div id="captureRelated" class="mt-2" aria-live="polite"></div>${filePicker('captureFiles')}<div class="flex flex-wrap items-center justify-between gap-2 mt-3"><div class="flex flex-wrap gap-2"><button class="type-chip selected" data-type="Note">Note</button><button class="type-chip" data-type="Meeting">Meeting</button><button class="type-chip" data-type="Decision">Decision</button><button class="type-chip" data-type="Task">Task</button></div><button id="analyzeCapture" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[10px] font-semibold on-accent hover:bg-[var(--color-accent)]">Analyze locally ✦</button></div><div id="lensResult" class="hidden mt-3 rounded-xl border border-[var(--color-line)] bg-[var(--color-accent)] p-3"></div><div class="flex justify-between items-center mt-5"><span class="text-[10px] on-accent-soft">Saved on this device</span><button id="saveCapture" class="rounded-lg bg-[var(--color-primary)] px-4 py-2.5 text-[11px] font-semibold text-[var(--color-primary-contrast)]">Save capture</button></div>`); 
+         openModal('Quick capture', `<p class="text-[12px] on-accent-soft mt-0 mb-4">Save a thought to your local inbox. Nothing leaves this browser.</p>        <div class="mb-2 flex justify-end"><button id="pasteCapture" type="button" class="rounded-lg border border-[var(--color-line)] px-2.5 py-1.5 text-[10px] font-semibold text-[var(--color-primary)]">Paste from clipboard</button></div><textarea id="captureText" autofocus rows="5" placeholder="A decision, a meeting note, something to remember…" class="w-full rounded-xl border border-[var(--color-line)] p-3.5 text-[13px] outline-none focus:border-[var(--color-primary)] resize-y"></textarea><div id="captureRelated" class="mt-2" aria-live="polite"></div>${filePicker('captureFiles')}<div class="flex flex-wrap items-center justify-between gap-2 mt-3"><div class="flex flex-wrap gap-2"><button class="type-chip selected" data-type="Note">Note</button><button class="type-chip" data-type="Meeting">Meeting</button><button class="type-chip" data-type="Decision">Decision</button><button class="type-chip" data-type="Task">Task</button></div><button id="analyzeCapture" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[10px] font-semibold on-accent hover:bg-[var(--color-accent)]">Analyze locally ✦</button></div><div id="lensResult" class="hidden mt-3 rounded-xl border border-[var(--color-line)] bg-[var(--color-accent)] p-3"></div><div class="flex justify-between items-center mt-5"><span class="text-[10px] on-accent-soft">Saved on this device</span><button id="saveCapture" class="rounded-lg bg-[var(--color-primary)] px-4 py-2.5 text-[11px] font-semibold text-[var(--color-primary-contrast)]">Save capture</button></div>`); 
            attachRelatedHints($('#captureText'), $('#captureRelated'));
            $$('.type-chip', panel).forEach(button => button.onclick = () => {
         $$('.type-chip', panel).forEach(item => item.classList.remove('selected'));
         button.classList.add('selected');
       });
 
+     $('#pasteCapture')?.addEventListener('click', async () => {
+       try {
+         if (!navigator.clipboard?.readText) throw new Error('This browser will not let a page read the clipboard. Paste with Ctrl+V instead.');
+         const text = await navigator.clipboard.readText();
+         if (!text.trim()) {
+           notify('The clipboard is empty.');
+           return;
+         }
+         const field = $('#captureText');
+         field.value = `${field.value ? `${field.value.trim()}\n\n` : ''}${text.trim()}`;
+         field.dispatchEvent(new Event('input'));
+         field.focus();
+         notify('Pasted from the clipboard.');
+       } catch (error) {
+         notify(error.message || 'Could not read the clipboard. Paste with Ctrl+V instead.');
+       }
+     });
      $('#analyzeCapture').onclick = () => {
        const text = $('#captureText').value.trim();
        if (!text) {
@@ -442,19 +455,15 @@
   // Two open tabs used to mint the same DR number: each computed the next id from
   // its own in-memory copy. Read the freshest vault as well, and take the larger.
   function nextDecisionId() {
-    let largest = 0;
-    const consider = list => {
-      if (!Array.isArray(list)) return;
-      list.forEach(decision => {
-        const match = String(decision?.[0] || '').match(/DR-(\d+)/);
-        if (match) largest = Math.max(largest, Number(match[1]));
-      });
-    };
-    consider(state.decisions);
+    let fresh = null;
     try {
-      const fresh = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-      consider(fresh.decisions);
+      fresh = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
     } catch (_) { /* An unreadable vault cannot raise the floor. */ }
+    if (window.TaskMeetFormat) return window.TaskMeetFormat.nextId([state.decisions, fresh && fresh.decisions]);
+    const largest = state.decisions.reduce((max, decision) => {
+      const match = String(decision?.[0] || '').match(/DR-(\d+)/);
+      return match ? Math.max(max, Number(match[1])) : max;
+    }, 0);
     return `DR-${String(largest + 1).padStart(4, '0')}`;
   }
 
@@ -501,7 +510,7 @@
 
   function renderMeetingReview(candidates, actions, meeting) {
     const render = () => {
-      const decisionCards = candidates.map((text, index) => `<div class="rounded-xl border border-[var(--color-line)] p-3 mb-2"><div class="text-[9px] uppercase tracking-wider on-accent-soft mb-2">Candidate ${index + 1} · Proposed</div><input class="meeting-decision w-full rounded-lg border border-[var(--color-line)] px-3 py-2 text-[12px]" data-index="${index}" value="${escapeHTML(text)}"><div class="flex justify-end gap-2 mt-2"><button class="reject-candidate rounded-lg border border-[var(--color-line)] px-3 py-1.5 text-[10px] on-accent-soft" data-index="${index}">Ignore</button><button class="approve-candidate rounded-lg bg-[var(--color-primary)] px-3 py-1.5 text-[10px] font-semibold text-[var(--color-primary-contrast)]" data-index="${index}">Add as proposal</button></div></div>`).join('');
+      const decisionCards = candidates.map((text, index) => `<div class="rounded-xl border border-[var(--color-line)] p-3 mb-2"><div class="text-[9px] uppercase tracking-wider on-accent-soft mb-2">Candidate ${index + 1} · Proposed</div><input class="meeting-decision w-full rounded-lg border border-[var(--color-line)] px-3 py-2 text-[12px]" data-index="${index}" value="${escapeHTML(text)}"><label class="mt-2 flex items-center gap-2 text-[10px] on-accent-soft">Confidence<select class="meeting-confidence rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-[10px]" data-index="${index}"><option value="Tentative" selected>Tentative — needs a check</option><option value="Confirmed">Confirmed — decided in the room</option></select></label><div class="flex justify-end gap-2 mt-2"><button class="reject-candidate rounded-lg border border-[var(--color-line)] px-3 py-1.5 text-[10px] on-accent-soft" data-index="${index}">Ignore</button><button class="approve-candidate rounded-lg bg-[var(--color-primary)] px-3 py-1.5 text-[10px] font-semibold text-[var(--color-primary-contrast)]" data-index="${index}">Add as proposal</button></div></div>`).join('');
       const actionRows = actions.map((text, index) => {
         const parsed = window.TaskMeetActionParse ? window.TaskMeetActionParse.parse(text) : { owner: '', due: '' };
         const bits = [parsed.owner ? `owner ${parsed.owner}` : '', parsed.due ? `due ${new Date(parsed.due).toLocaleDateString()}` : ''].filter(Boolean).join(' · ');
@@ -512,7 +521,8 @@
         const index = Number(button.dataset.index);
         const title = $(`.meeting-decision[data-index="${index}"]`, panel)?.value.trim();
         if (!title) return;
-                 state.decisions.unshift([nextDecisionId(), title, 'Proposed', new Date().toLocaleDateString(), 'Meeting note', 'Extracted from a meeting note; awaiting review.', { sourceNoteId: meeting.id, confidence: 'Tentative', alternatives: '', reviewDue: '' }]);
+        const confidence = $(`.meeting-confidence[data-index="${index}"]`, panel)?.value || 'Tentative';
+                 state.decisions.unshift([nextDecisionId(), title, 'Proposed', new Date().toLocaleDateString(), 'Meeting note', 'Extracted from a meeting note; awaiting review.', { sourceNoteId: meeting.id, confidence, alternatives: '', reviewDue: '' }]);
         candidates.splice(index, 1);
         save();
         render();
@@ -585,7 +595,7 @@
   }
   const getStoryMedia = id => mediaTransaction('readonly', store => store.get(id));
   const deleteStoryMedia = id => mediaTransaction('readwrite', store => store.delete(id));
-  const formatBytes = bytes => bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  const formatBytes = window.TaskMeetFormat ? window.TaskMeetFormat.bytes : bytes => `${Math.max(1, Math.round(bytes / 1024))} KB`;
   async function prepareStoryFile(file) {
     const image = /^image\/(jpeg|png|webp|gif|avif)$/i.test(file.type) || /\.(jpe?g|png|webp|gif|avif)$/i.test(file.name);
     if (file.size > 20 * 1024 * 1024) throw new Error(`${file.name} is over the 20 MB file limit.`);
@@ -1086,11 +1096,6 @@
     });
   }
 
-  // RFC 4180: quote every field, double the quotes inside, CRLF between rows.
-  function csvCell(value) {
-    return `"${String(value == null ? '' : value).replace(/"/g, '""')}"`;
-  }
-
   function exportLedgerCsv() {
     const decisions = state.decisions || [];
     if (!decisions.length) {
@@ -1105,10 +1110,14 @@
         decision[0], decision[1], decision[2], decision[3], decision[4],
         meta.confidence || 'Confirmed', meta.health || 'On track', meta.reviewDue || '',
         meta.supersedes || '', meta.supersededBy || '', openTasks, decision[5] || ''
-      ].map(csvCell).join(',');
+      ];
     });
-    const csv = `${header.map(csvCell).join(',')}\r\n${rows.join('\r\n')}\r\n`;
-    downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `taskmeet-ledger-${new Date().toISOString().slice(0, 10)}.csv`);
+    // RFC 4180: every field quoted, quotes doubled, CRLF between rows.
+    const table = [header, ...rows];
+    const csvText = window.TaskMeetFormat
+      ? window.TaskMeetFormat.csv(table)
+      : table.map(row => row.map(cell => `"${String(cell == null ? '' : cell).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    downloadBlob(new Blob([csvText], { type: 'text/csv;charset=utf-8' }), `taskmeet-ledger-${new Date().toISOString().slice(0, 10)}.csv`);
     notify(`${decisions.length} decisions exported as CSV.`);
   }
 
@@ -1184,7 +1193,8 @@
         if (backup?.format !== 'taskmeet-vault' || backup.version !== 1 || !data || typeof data !== 'object' || Array.isArray(data) || !Array.isArray(data.decisions) || !Array.isArray(data.tasks) || !Array.isArray(data.inbox) || !Array.isArray(data.reminders)) {
           throw new Error('This file does not look like a valid TaskMeet backup.');
         }
-        if (!window.confirm('Restore this backup? It replaces the notes and preferences currently saved in this browser.')) return;
+        const confirmed = await confirmRestore(data);
+        if (!confirmed) return;
         // Keep the outgoing vault for this tab, so a wrong restore is not final.
         try {
           sessionStorage.setItem('taskmeet-pre-restore', JSON.stringify(state));
@@ -1197,6 +1207,27 @@
         event.target.value = '';
       }
     };
+  }
+
+  // A restore replaced everything behind a single confirm() that said nothing about
+  // what was about to be lost. This shows both sides first.
+  function confirmRestore(nextVault) {
+    const summarise = vault => (window.TaskMeetFormat
+      ? window.TaskMeetFormat.summarise(vault)
+      : { decisions: 0, notes: 0, tasks: 0, reminders: 0, attachments: 0 });
+    const before = summarise(state);
+    const after = summarise(nextVault);
+    const row = (label, key) => {
+      const delta = after[key] - before[key];
+      const tone = delta > 0 ? 'text-[var(--color-primary)]' : delta < 0 ? 'text-[var(--color-danger)]' : 'text-[var(--color-muted)]';
+      const sign = delta > 0 ? `+${delta}` : String(delta);
+      return `<tr><td class="py-1 pr-3">${label}</td><td class="py-1 pr-3 text-right font-mono">${before[key]}</td><td class="py-1 pr-3 text-right font-mono">${after[key]}</td><td class="py-1 text-right font-mono ${tone}">${delta === 0 ? '—' : sign}</td></tr>`;
+    };
+    return new Promise(resolve => {
+      openModal('Replace this vault?', `<p class="mt-0 text-[11px] leading-relaxed on-accent-soft">This backup replaces everything stored in this browser. The copy you have now stays available for this tab until you close it.</p><table class="mt-3 w-full text-[11px]"><thead><tr class="on-accent-soft text-[9px] uppercase tracking-wider"><th class="text-left py-1 pr-3">Record</th><th class="text-right py-1 pr-3">Now</th><th class="text-right py-1 pr-3">Backup</th><th class="text-right py-1">Change</th></tr></thead><tbody>${row('Decisions', 'decisions')}${row('Notes', 'notes')}${row('Follow-ups', 'tasks')}${row('Reminders', 'reminders')}${row('Attachments listed', 'attachments')}</tbody></table><p class="mt-3 text-[10px] on-accent-soft">Attachment files stay in this browser; only their records travel in a backup.</p><div class="mt-4 flex justify-end gap-2"><button id="restoreCancel" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Cancel</button><button id="restoreConfirm" type="button" class="rounded-lg bg-[var(--color-primary)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary-contrast)]">Replace vault</button></div>`);
+      $('#restoreCancel').onclick = () => { closeModal(); resolve(false); };
+      $('#restoreConfirm').onclick = () => { closeModal(); resolve(true); };
+    });
   }
 
   async function downloadAppPackage() {
@@ -1930,7 +1961,27 @@
   window.addEventListener('storage', event => {
     if (!event.key || (event.key !== STORAGE_KEY && event.key !== LEGACY_STORAGE_KEY)) return;
     if (!event.newValue || event.newValue === JSON.stringify(state)) return;
-    notify('This vault changed in another tab.', { action: 'Reload', onAction: () => window.location.reload() });
+    // Nothing unsaved here means nothing to lose: take the other tab's vault and
+    // re-render, instead of asking the person to reload. With local changes, ask.
+    if (lastSavedPayload && JSON.stringify(state) === lastSavedPayload) {
+      try {
+        state = JSON.parse(event.newValue);
+        lastSavedPayload = event.newValue;
+        searchIndex = null;
+        const view = $('#crumb')?.textContent?.trim() || 'Today';
+        bindView(['Today', 'Decisions', 'Inbox', 'Story', 'Search', 'Settings'].includes(view) ? view : 'Today');
+        renderTasks();
+        renderStats();
+        renderRadar();
+        renderDecisionConnection();
+        renderNotificationBadge();
+        notify('Picked up a change from another tab.');
+      } catch (_) {
+        notify('This vault changed in another tab.', { action: 'Reload', onAction: () => window.location.reload() });
+      }
+      return;
+    }
+    notify('This vault changed in another tab. This tab has unsaved changes.', { action: 'Reload', onAction: () => window.location.reload() });
   });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) checkReminders();

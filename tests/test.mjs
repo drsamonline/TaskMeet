@@ -124,8 +124,8 @@ test('service-worker precache matches the files on disk', () => {
   assert(missing.length === 0, `precached but absent: ${missing.join(', ')}`);
   // and the reverse: a JS/CSS file on disk that is never cached is invisible offline
   const onDisk = ['js/app.js', 'js/microgpt.js', 'js/pwa.js', 'js/search-index.js', 'js/ics.js',
-    'js/markdown.js', 'js/undo.js', 'js/action-parse.js', 'js/vault.js', 'js/search-store.js', 'js/theme-art.js', 'js/theme-experiences.js',
-    'css/tailwind.css', 'css/polish.css', 'css/print.css'];
+    'js/markdown.js', 'js/undo.js', 'js/action-parse.js', 'js/vault.js', 'js/search-store.js', 'js/format.js',
+    'js/theme-art.js', 'js/theme-experiences.js', 'css/tailwind.css', 'css/polish.css', 'css/print.css'];
   const uncached = onDisk.filter(file => !assets.includes(file));
   assert(uncached.length === 0, `not precached: ${uncached.join(', ')}`);
 });
@@ -214,6 +214,7 @@ function loadTogether(files) {
 }
 const StoreWindow = loadTogether(['search-index.js', 'search-store.js']);
 const SearchStore = StoreWindow.TaskMeetSearchStore;
+const Format = loadModule('format.js', 'TaskMeetFormat');
 
 const vault = {
   decisions: [
@@ -608,6 +609,54 @@ test('a stored index from another version is refused', () => {
   assertEqual(SearchStore.deserialize({ ...stored, version: 99 }), null, 'a foreign version was accepted');
   assertEqual(SearchStore.deserialize(null), null, 'null was accepted');
   assertEqual(SearchStore.deserialize({ version: SearchStore.VERSION, docs: [], postings: [] }), null, 'an empty index was accepted');
+});
+
+/* ---- format helpers ---- */
+test('bytes are humanised with the unit that fits', () => {
+  assertEqual(Format.bytes(0), '0 B', 'zero');
+  assertEqual(Format.bytes(900), '900 B', 'bytes');
+  assertEqual(Format.bytes(2048), '2 KB', 'kilobytes');
+  assertEqual(Format.bytes(5 * 1024 * 1024), '5.0 MB', 'megabytes');
+  assertEqual(Format.bytes(undefined), '0 B', 'missing value');
+});
+
+test('csv fields are quoted and inner quotes doubled', () => {
+  assertEqual(Format.csvCell('plain'), '"plain"', 'plain field');
+  assertEqual(Format.csvCell('say "hi"'), '"say ""hi"""', 'quotes');
+  assertEqual(Format.csvCell('a,b'), '"a,b"', 'comma');
+  assertEqual(Format.csvCell('line\nbreak'), '"line\nbreak"', 'newline');
+  assertEqual(Format.csvCell(null), '""', 'null');
+});
+
+test('a csv document uses CRLF between rows and ends with one', () => {
+  assertEqual(Format.csv([['a', 'b'], ['1', '2']]), '"a","b"\r\n"1","2"\r\n', 'document shape');
+});
+
+test('a quota error is recognised by name and by legacy code', () => {
+  assert(Format.isQuotaError({ name: 'QuotaExceededError' }), 'name');
+  assert(Format.isQuotaError({ code: 22 }), 'code 22');
+  assert(Format.isQuotaError({ code: 1014 }), 'code 1014');
+  assert(!Format.isQuotaError({ name: 'TypeError' }), 'unrelated error');
+  assert(!Format.isQuotaError(null), 'null');
+});
+
+test('the next decision id clears every list it is given', () => {
+  assertEqual(Format.nextId([[]]), 'DR-0001', 'empty');
+  assertEqual(Format.nextId([[['DR-0007', 'x']]]), 'DR-0008', 'one list');
+  assertEqual(Format.nextId([[['DR-0002', 'a']], [['DR-0011', 'b']]]), 'DR-0012', 'the larger list wins');
+  assertEqual(Format.nextId([[['DR-9', 'a']], null]), 'DR-0010', 'a null list is ignored');
+});
+
+test('a vault summary counts what a restore would replace', () => {
+  const summary = Format.summarise({
+    decisions: [['DR-1', 'a', 'Accepted', 'x', 'y', 'z', {}]],
+    inbox: [{}, {}],
+    tasks: [{}],
+    reminders: [],
+    storyMedia: [{}, {}, {}]
+  });
+  assertEqual(summary, { decisions: 1, notes: 2, tasks: 1, reminders: 0, attachments: 3 }, 'counts');
+  assertEqual(Format.summarise(null), { decisions: 0, notes: 0, tasks: 0, reminders: 0, attachments: 0 }, 'null vault');
 });
 
 /* ------------------------------------------------------------------ */

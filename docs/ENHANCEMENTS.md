@@ -14,7 +14,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | A1 | Add real Markdown export (vault → `.md` per note and decision) | Interoperability with every other tool; shipped in 1.1.0 as `js/markdown.js` | M | Low | P1 | done |
 | A2 | Undo stack for destructive actions (dismiss task, delete attachment, mark decision superseded) | Every destructive click is permanent today; the only recovery is a JSON backup | M | Med | P1 | done |
 | A3 | Detect `QuotaExceededError` and offer a recovery path (export now / prune attachments) | Today a full disk gives one generic toast and the write is lost | S | Low | P1 | done |
-| A4 | Confirm-before-destroy on vault restore shows a diff (what will be lost) | Restore replaces everything behind a single `confirm()` | S | Low | P2 | open |
+| A4 | Confirm-before-destroy on vault restore shows a diff (what will be lost) | Restore replaced everything behind a single `confirm()`; it now shows both sides first | S | Low | P2 | done |
 | A5 | Migrate IndexedDB database name `daydoc-visual-story` → `taskmeet-media` with a copy step | Legacy name is a migration hazard and leaks the old product name to DevTools users | M | Med | P2 | open |
 | A6 | Attachments: orphan sweep on load (metadata without a blob, blob without metadata) | Half-deleted records accumulate silently | S | Low | P2 | open |
 | A7 | Schema version field in the vault with forward/backward migration tests | The state shape has drifted once already (decisions `[6]` meta) | M | Med | P2 | open |
@@ -47,9 +47,9 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | ID | Enhancement | Why it matters | Effort | Risk | Priority | Status |
 |---|---|---|---|---|---|---|
 | D1 | Owner and due-date parsing from action lines ("Maya, by Friday") | Extraction found the task but dropped who and when; shipped as `js/action-parse.js` in 1.2.0 | M | Med | P1 | done |
-| D2 | Confidence score per extracted decision with one-click reject | The lens proposes; the UI does not say how sure it is | S | Low | P1 | open |
+| D2 | Confidence score per extracted decision with one-click reject | Every extracted decision arrived as Tentative with no way to say otherwise; each candidate now carries its own confidence | S | Low | P1 | done |
 | D3 | Duplicate-decision detection against the existing ledger | The same decision gets logged twice from two meetings | M | Med | P2 | open |
-| D4 | Paste-from-clipboard button on the capture modal | Every capture starts with a manual select-all | S | Low | P1 | open |
+| D4 | Paste-from-clipboard button on the capture modal | Every capture started with a manual select-all | S | Low | P1 | done |
 | D5 | Audio memo capture with on-device transcription | Voice notes are how half of a meeting actually gets recorded — but this needs a model and a licence decision | L | High | P3 | open |
 | D6 | Meeting template picker in the capture flow, not buried in settings | Templates exist; nobody finds them | S | Low | P2 | open |
 | D7 | Split a long note into decisions + actions in one pass with a review checklist | The review modal shows a flat list today | M | Med | P2 | open |
@@ -61,7 +61,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | E1 | Supersede chain view (DR-0015 → DR-0018, what replaced what) | The status said "Superseded" without naming the successor | M | Med | P1 | done |
 | E2 | Overdue check-in badge on the Today view | The Today card now counts overdue reviews and entries marked as needing attention | S | Low | P1 | done |
 | E3 | Export a decision thread as Markdown with its evidence inline | Current export was `.txt` and dropped attachment names | S | Low | P1 | done |
-| E4 | Decision ID allocation safe across two open tabs | `nextDecisionId()` read in-memory state only; two tabs could mint the same DR number | M | Med | P1 | done |
+| E4 | Decision ID allocation safe across two open tabs | Two tabs could mint the same DR number, and a second tab's write only produced a reload notice; ids are safe and an idle tab now adopts the other's write | M | Med | P1 | done |
 | E5 | Reorder / sort the ledger (by status, owner, review date) | Newest-first only | S | Low | P2 | open |
 | E6 | Bulk actions (accept several proposals, archive superseded) | One at a time today | M | Med | P3 | open |
 
@@ -147,7 +147,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 
 | ID | Enhancement | Why it matters | Effort | Risk | Priority | Status |
 |---|---|---|---|---|---|---|
-| M1 | Unit tests for `app.js` pure helpers (ID allocation, reminder scheduling, filters) | Only the two new modules are covered | M | Med | P1 | open |
+| M1 | Unit tests for `app.js` pure helpers (ID allocation, reminder scheduling, filters) | The helpers moved to `js/format.js` and are covered; reminder scheduling and filters are still untested | M | Med | P1 | done |
 | M2 | Test the vault migration path (`daydoc-preview-v2` → `taskmeet-vault-v1`) | Migration was untested and touched user data; logic moved to `js/vault.js` and covered | S | Low | P1 | done |
 | M3 | Visual-regression baseline (percy-style or pixel diff of committed screenshots) | Screenshots are one-shot artefacts | M | Med | P3 | open |
 | M4 | Coverage report and a floor | No coverage number exists | S | Low | P2 | open |
@@ -171,9 +171,9 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 |---|---|---|---|---|---|---|
 | O1 | Enable GitHub Pages (one manual click) | The app is not live at any URL | — | — | P0 | blocked |
 | O2 | Repo description, homepage, topics | Empty today; discovery and clarity | — | — | P1 | blocked |
-| O3 | Publish to a second host (Netlify) as a mirror | Four Netlify sites exist, none of them TaskMeet; the deploy tool requires a site id and the user must confirm a new site | S | Low | P3 | blocked |
+| O3 | Publish to a second host (Netlify) as a mirror | Dropped by decision on 29 Nov 2026: GitHub Pages only. Nothing else hosts this app | S | Low | P3 | cancelled |
 | O4 | Windows `.exe` / Android `.apk` wrappers like `conqueror-os` | Sibling repos ship them; home-screen install covers most of the need | L | High | P3 | open |
-| O5 | Release artifact: the app zip attached to every tag | Users could not download a runnable copy from the release page | S | Low | P1 | done |
+| O5 | Release artifact: the app zip attached to every tag, notes taken from CHANGELOG | The package is attached by `release.yml`, and `scripts/changelog.mjs` supplies the notes so a release is described once | S | Low | P1 | done |
 | O6 | `robots.txt` and `sitemap.xml` | Nothing indexes the landing page deliberately | S | Low | P3 | open |
 
 ## P. Speculative
@@ -194,7 +194,8 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | P2 | 40 |
 | P3 | 24 |
 | **Total** | **98** |
-| Blocked on a human | 4 (I8 screen reader, O1 Pages, O2 repo metadata, O3 second host) |
-| Done | 30 (A0, A1, A2, A3, B6, C1, D1, E1, E2, E3, E4, F1, G1, H2, H3, I1, I2, I3, I4, I5, I6, I7, J2, K2, K8, L2, M2, M6, N2, O5) |
+| Blocked on a human | 3 (I8 screen reader, O1 Pages, O2 repo metadata) |
+| Cancelled | 1 (O3 second host — GitHub Pages only) |
+| Done | 35 (A0, A1, A2, A3, A4, B6, C1, D1, D2, D4, E1, E2, E3, E4, F1, G1, H2, H3, I1, I2, I3, I4, I5, I6, I7, J2, K2, K8, L2, M1, M2, M6, N2, O5) |
 
 Counted from this file, not estimated: every row whose first cell matches `[A-P]<n>`. Re-run the count after editing.

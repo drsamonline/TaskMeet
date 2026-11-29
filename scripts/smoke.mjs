@@ -274,6 +274,16 @@ try {
   }));
   check('Ctrl+K jumps to search and focuses the field', quickSearch.crumb === 'Search' && quickSearch.focused === 'vaultSearch', JSON.stringify(quickSearch));
 
+  // ---- the capture sheet offers a paste button
+  await page.evaluate(() => document.querySelector('#captureBtn')?.click());
+  await new Promise(resolve => setTimeout(resolve, 400));
+  const paste = await page.evaluate(() => ({
+    button: Boolean(document.querySelector('#pasteCapture')),
+    field: Boolean(document.querySelector('#captureText'))
+  }));
+  check('the capture sheet offers paste and a field', paste.button && paste.field, JSON.stringify(paste));
+  await page.evaluate(() => document.querySelector('#modal')?.classList.add('hidden'));
+
   // ---- undo: a removed task comes back on Ctrl+Z
   await tap(page, '.sidebar-link[data-view="Today"]');
   const countBefore = await page.evaluate(() => document.querySelector('#taskCount')?.textContent || '');
@@ -288,6 +298,9 @@ try {
   check('Ctrl+Z restores the removed task', countUndone === countBefore, `${countUndone} vs ${countBefore}`);
 
   // ---- snooze moves a reminder forward
+  // This runs in its own tab, and localStorage is shared across tabs: keep the main
+  // vault so the steps after this one still have the records they expect.
+  const vaultBeforeSnooze = await page.evaluate(() => localStorage.getItem('taskmeet-vault-v1'));
   const snoozePage = await browser.newPage();
   await snoozePage.setViewport({ width: 1280, height: 900 });
   await snoozePage.goto(base, { waitUntil: 'load' });
@@ -310,8 +323,14 @@ try {
   const afterSnooze = await snoozePage.evaluate(() => JSON.parse(localStorage.getItem('taskmeet-vault-v1')).reminders[0].due);
   check('a reminder can be snoozed', new Date(afterSnooze) > new Date(beforeSnooze) && new Date(afterSnooze) - new Date(beforeSnooze) > 50 * 60_000, `${beforeSnooze} → ${afterSnooze}`);
   await snoozePage.close();
+  await page.evaluate(vault => localStorage.setItem('taskmeet-vault-v1', vault), vaultBeforeSnooze);
+  await page.reload({ waitUntil: 'load' });
+  await new Promise(resolve => setTimeout(resolve, 700));
+  await page.evaluate(() => document.querySelector('#skipWelcome')?.click());
+  await new Promise(resolve => setTimeout(resolve, 300));
 
   // ---- a due date can be added to a task that already exists
+  await tap(page, '.sidebar-link[data-view="Today"]');
   await tap(page, '.set-task-due');
   await new Promise(resolve => setTimeout(resolve, 250));
   const dueSheet = await page.evaluate(() => Boolean(document.querySelector('#taskDueEdit')));
@@ -366,6 +385,34 @@ try {
   });
   check('markdown export builds a file per record', markdown.count >= 5 && markdown.paths.some(p => p.startsWith('decisions/')), `${markdown.count} files`);
   check('markdown files carry front matter and a heading', markdown.frontMatter && markdown.heading);
+
+  // ---- restoring a backup shows the diff before it replaces anything
+  const backupFile = path.join(ROOT, '.tmp-backup.json');
+  fs.writeFileSync(backupFile, JSON.stringify({
+    format: 'taskmeet-vault',
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    data: {
+      decisions: [['DR-9001', 'Backup decision', 'Accepted', 'Mar 10, 2026', 'sync', 'from a backup', {}]],
+      tasks: [], inbox: [], reminders: []
+    }
+  }));
+  await tap(page, '.sidebar-link[data-view="Settings"]');
+  const backupInput = await page.waitForSelector('#vaultBackupFile');
+  await backupInput.uploadFile(backupFile);
+  await new Promise(resolve => setTimeout(resolve, 700));
+  const restoreDiff = await page.evaluate(() => ({
+    open: !document.querySelector('#modal')?.classList.contains('hidden'),
+    table: Boolean(document.querySelector('#modalPanel table')),
+    confirm: Boolean(document.querySelector('#restoreConfirm')),
+    text: (document.querySelector('#modalPanel')?.textContent || '').slice(0, 400)
+  }));
+  check('restoring a backup shows the diff first', restoreDiff.open && restoreDiff.table && restoreDiff.confirm && /Decisions/.test(restoreDiff.text), JSON.stringify(restoreDiff).slice(0, 200));
+  await page.evaluate(() => document.querySelector('#restoreCancel')?.click());
+  await new Promise(resolve => setTimeout(resolve, 300));
+  const stillHere = await page.evaluate(() => JSON.parse(localStorage.getItem('taskmeet-vault-v1')).decisions.length);
+  check('cancelling the restore changes nothing', stillHere !== 1, `decisions now ${stillHere}`);
+  fs.rmSync(backupFile, { force: true });
 
   // ---- the ledger exports as CSV, through a real download
   await tap(page, '.sidebar-link[data-view="Settings"]');

@@ -29,7 +29,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${GITHUB_REF_NAME}"
+          # The changelog is the one place a release is described; the notes are
+          # taken from it rather than written a second time.
+          node scripts/changelog.mjs "${TAG#v}" > /tmp/notes.md || echo "Release ${TAG#v}" > /tmp/notes.md
           gh release view "$TAG" >/dev/null 2>&1 || \
-            gh release create "$TAG" --title "TaskMeet ${TAG#v}" --generate-notes
+            gh release create "$TAG" --title "TaskMeet ${TAG#v}" --notes-file /tmp/notes.md
           gh release upload "$TAG" dist/*.zip --clobber
           gh release view "$TAG" --json assets --jq '.assets[].name'

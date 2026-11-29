@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.5.0 — 29 November 2026
+
+Fifth batch: restoring a vault shows what it costs, extraction carries its own
+confidence, and the helpers moved somewhere a test can reach them.
+
+### Added
+
+- **Restore shows a diff first.** Replacing the vault used to be one `confirm()`
+  that said nothing about what was about to be lost. It now lists decisions, notes,
+  follow-ups, reminders and attachments — current, backup, and the change — before
+  anything is written, and the outgoing copy stays available for the tab.
+- **Paste from the clipboard** on the capture sheet, with an honest failure message
+  when the browser refuses to let a page read the clipboard.
+- **Confidence per extracted decision.** Each candidate from a meeting carries
+  Tentative or Confirmed, chosen before it enters the ledger, instead of every
+  extracted decision arriving as Tentative with no way to say otherwise.
+- **Two tabs no longer fight.** When another tab writes the vault and this tab has
+  nothing unsaved, the change is adopted and re-rendered; when there are local
+  changes, the notice names that instead of a generic "changed elsewhere".
+- **`js/format.js`** — the byte formatter, CSV quoting, quota test, decision-id
+  allocation and vault summary, moved out of `app.js` so they have tests.
+- **Release notes come from the changelog.** `scripts/changelog.mjs` prints the
+  section for `VERSION`, and the release workflow uses it as the notes, so a release
+  is described once.
+
+### Verified
+
+- `node tests/test.mjs` — 62 checks (6 new: the format helpers).
+- `node scripts/smoke.mjs` — 59 checks (2 new: the restore diff, the paste button).
+
 ## 1.4.0 — 29 November 2026
 
 Fourth batch: the last inline colours became tokens, the Today cards stopped

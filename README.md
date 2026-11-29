@@ -20,11 +20,11 @@ A private workspace where a meeting note becomes a numbered decision, and every 
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-1.4.0-176b55">
+  <img alt="version" src="https://img.shields.io/badge/version-1.5.0-176b55">
   <img alt="no dependencies at runtime" src="https://img.shields.io/badge/runtime%20deps-0-176b55">
   <img alt="accessibility" src="https://img.shields.io/badge/axe-WCAG%20AA%20clean-176b55">
   <img alt="network calls" src="https://img.shields.io/badge/network%20calls-0-176b55">
-  <img alt="tests" src="https://img.shields.io/badge/tests-112%20passing-176b55">
+  <img alt="tests" src="https://img.shields.io/badge/tests-121%20passing-176b55">
   <img alt="licence" src="https://img.shields.io/badge/licence-PolyForm%20Noncommercial%201.0.0-176b55">
 </p>
 
@@ -93,8 +93,8 @@ npm run build:css      # regenerate docs/play/css/tailwind.css after changing cl
 
 ```bash
 npm run pack           # dist/taskmeet-app-<version>.zip, the runnable package
-npm test               # 56 checks, no dependencies: assets, offline cache, search, calendar, markdown, undo
-npm run smoke          # 56 checks in a real browser (needs Chrome + puppeteer-core)
+npm test               # 62 checks, no dependencies: assets, offline cache, search, calendar, markdown, undo
+npm run smoke          # 59 checks in a real browser (needs Chrome + puppeteer-core)
 ```
 
 `npm test` is dependency-free and covers the two defects this repository shipped with: asset paths that only worked at a domain root, and CDN dependencies that broke the offline promise. `npm run smoke` loads the app at a **project subpath** (`/play/`), which is the condition the old paths failed on, then checks rendering, search ranking, the command palette, the service worker, filled-button contrast at 4.5:1, and mobile layout at 390 px. It dismisses the first-run tour the way a new user does before touching anything behind it.
