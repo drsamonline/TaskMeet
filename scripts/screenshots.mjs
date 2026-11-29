@@ -29,6 +29,7 @@ const TYPES = {
 };
 
 const vault = {
+  schemaVersion: 2,
   mood: 'garden',
   profileName: 'Alex Lee',
   decisions: [

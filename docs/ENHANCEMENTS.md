@@ -129,7 +129,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | K3 | Per-theme `--on-acc` audit for every filled surface | The estate's documented failure mode; one instance already found | S | Low | P1 | open |
 | K4 | Density setting (compact / comfortable) | The layout is one size | S | Low | P2 | open |
 | K5 | Empty states with the next action inline | Several empty states are a single grey sentence | S | Low | P2 | open |
-| K6 | Icon set instead of Unicode glyphs | Glyphs depend on installed fonts and render as boxes | M | Med | P2 | open |
+| K6 | Replace the Unicode glyph icons with an SVG set | Boxes on a machine without the symbol fonts, and a screen reader read them as font names; `js/icons.js` draws 12 icons that inherit colour and depend on no font | M | Med | P3 | done |
 | K7 | Reduce 15 themes to a smaller curated set with a clear taxonomy | 15 aliases is choice paralysis; DESIGN.md argues for fewer | M | Low | P3 | open |
 
 ## L. Privacy and security
@@ -197,6 +197,6 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | Blocked on a human | 3 (I8 screen reader, O1 Pages, O2 repo metadata) |
 | Cancelled | 1 (O3 second host — GitHub Pages only) |
 | Declined with evidence | 1 (J4 theme CSS split — measured at 32 KB gzipped total) |
-| Done | 70 (A0, A1, A2, A3, A4, A7, A8, B3, B5, B6, C1, C2, C3, C5, C6, D1, D2, D3, D4, D6, D7, E1, E2, E3, E4, E5, E6, F1, F3, F4, F5, F6, G1, G2, G3, G4, G5, H2, H3, H4, I1, I2, I3, I4, I5, I6, I7, J1, J2, J5, K2, K8, L2, L3, L5, M1, M2, M3, M4, M5, M6, N1, N2, N3, N5, N6, O5, O6) |
+| Done | 71 (A0, A1, A2, A3, A4, A7, A8, B3, B5, B6, C1, C2, C3, C5, C6, D1, D2, D3, D4, D6, D7, E1, E2, E3, E4, E5, E6, F1, F3, F4, F5, F6, G1, G2, G3, G4, G5, H2, H3, H4, I1, I2, I3, I4, I5, I6, I7, J1, J2, J5, K2, K6, K8, L2, L3, L5, M1, M2, M3, M4, M5, M6, N1, N2, N3, N5, N6, O5, O6) |
 
 Counted from this file, not estimated: every row whose first cell matches `[A-P]<n>`. Re-run the count after editing.

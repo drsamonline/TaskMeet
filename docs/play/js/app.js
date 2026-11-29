@@ -1628,6 +1628,17 @@
   }
 
 
+  // Fill the shell's icon placeholders. A missing module leaves the span empty
+  // rather than printing a glyph the local font may not have.
+  function paintIcons(root = document) {
+    if (!window.TaskMeetIcons) return;
+    $$('[data-icon]', root).forEach(node => {
+      if (node.firstElementChild) return; // already painted
+      const size = node.dataset.iconSize ? Number(node.dataset.iconSize) : 16;
+      node.innerHTML = window.TaskMeetIcons.get(node.dataset.icon, size);
+    });
+  }
+
   function applyPersonalization() {
     document.body.dataset.mood = state.mood;
     window.dispatchEvent(new CustomEvent('taskmeet-theme-change', { detail: { mood: state.mood } }));
@@ -2450,6 +2461,7 @@
     greetingTitle.dataset.greeting = greeting;
   }
   applyPersonalization();
+  paintIcons();
   renderStats();
   renderDecisionList();
   renderWaitingBoard();

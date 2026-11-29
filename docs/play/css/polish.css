@@ -813,13 +813,9 @@ body[data-mood] #modalPanel [class*="text-[#a1"] {
 /* Decorative art is contained, and arrives after first paint. */
 #themeWorld .experience-art,
 #themeWorld .world-art {
+  /* contain: paint alone. `content-visibility: auto` skipped the hero until it was
+     scrolled into view and rendered the panel blank, which the screenshots caught. */
   contain: paint;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 320px;
-}
-
-body:not(.art-ready) #themeWorld .experience-art {
-  opacity: 0;
 }
 
 /* A search hit opens at the sentence that matched. */

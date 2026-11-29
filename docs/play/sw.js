@@ -11,7 +11,7 @@
  */
 'use strict';
 
-const CACHE = 'taskmeet-v15';
+const CACHE = 'taskmeet-v16';
 const SHELL = 'index.html';
 
 const ASSETS = [
@@ -44,6 +44,7 @@ const ASSETS = [
   'js/action-parse.js',
   'js/vault.js',
   'js/format.js',
+  'js/icons.js',
   'js/undo.js',
   'js/ics.js',
   'js/pwa.js',

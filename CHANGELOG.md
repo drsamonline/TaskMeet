@@ -1,5 +1,32 @@
 # Changelog
 
+## 1.14.0 — 29 November 2026
+
+Fourteenth batch: the interface stopped depending on the reader's font.
+
+### Added
+
+- **An icon set.** The shell used Unicode marks as icons (◷ ✓ ▤ ✳ ⌕ ⚙ ✎ ＋), which
+  render as empty boxes where the system font lacks them and are announced by a
+  screen reader as whatever the font calls them. `js/icons.js` draws them as 16px
+  inline SVGs that inherit the current colour, carry no text and depend on no font;
+  the shell paints them at boot from `data-icon` placeholders.
+
+### Fixed
+
+- **The hero illustration rendered blank.** `content-visibility: auto` on the art
+  container, added in 1.11.0 as a paint optimisation, skipped the panel until it was
+  scrolled into view — which the screenshots caught. `contain: paint` alone is
+  enough, and the art now arrives at idle within 250 ms.
+
+### Verified
+
+- `node tests/test.mjs` — 98 checks.
+- `node scripts/smoke.mjs` — 75 checks, including axe on six views, a phone profile
+  and the landing page.
+- `node scripts/smoke-extra.mjs` — 5 checks.
+- Screenshots recaptured and inspected: sidebar, dock, stat cards and hero.
+
 ## 1.13.0 — 29 November 2026
 
 Thirteenth batch: the two remaining items that needed no dependency and no decision.

@@ -98,7 +98,7 @@
   // and paint, not in a function — so the first paint happens without them and the
   // art arrives as soon as the main thread is free.
   const whenIdle = window.requestIdleCallback
-    ? callback => window.requestIdleCallback(callback, { timeout: 1200 })
+    ? callback => window.requestIdleCallback(callback, { timeout: 250 })
     : callback => window.setTimeout(callback, 60);
   whenIdle(() => {
     document.body.classList.add('art-ready');
