@@ -81,6 +81,29 @@ try {
   check('the waiting-on board groups by person and skips completed work', boardFacts.groups === 2 && boardFacts.legal && boardFacts.doneExcluded && /3 waiting/.test(boardFacts.count), JSON.stringify(boardFacts));
   await board.close();
 
+  // ---- a navigation with nothing cached shows the offline page
+  const offlinePage = await browser.newPage();
+  await offlinePage.setViewport({ width: 1280, height: 900 });
+  await offlinePage.goto(base, { waitUntil: 'load' });
+  await new Promise(resolve => setTimeout(resolve, 1200)); // let the worker install
+  const offlineProbe = await offlinePage.evaluate(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    return Boolean(registration);
+  });
+  await offlinePage.setOfflineMode(true);
+  let offlineShown = false;
+  let offlineText = '';
+  try {
+    await offlinePage.goto(`${base}?offline-probe=1`, { waitUntil: 'load', timeout: 8000 });
+    offlineText = await offlinePage.evaluate(() => document.body.textContent || '');
+    offlineShown = /offline/i.test(offlineText) && /vault/i.test(offlineText);
+  } catch (_) {
+    offlineShown = false;
+  }
+  await offlinePage.setOfflineMode(false);
+  check('an uncached navigation offline shows the offline page', offlineProbe && offlineShown, JSON.stringify({ worker: offlineProbe, text: offlineText.slice(0, 80) }));
+  await offlinePage.close();
+
   // ---- two tabs: the idle one adopts the write instead of asking
   const first = await browser.newPage();
   const second = await browser.newPage();

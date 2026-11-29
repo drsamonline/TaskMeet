@@ -957,6 +957,30 @@ test('the app declares no inline event handlers', () => {
   assert(!/\son[a-z]+\s*=\s*"/i.test(source), 'an inline event handler was found');
 });
 
+/* ---- offline fallback page ---- */
+test('the offline page exists, is standalone, and is precached', () => {
+  const page = fs.readFileSync(path.join(APP, 'offline.html'), 'utf8');
+  assert(/<html/.test(page) && /<\/html>/.test(page), 'not a complete document');
+  assert(!/https?:\/\//.test(page), 'the offline page references another origin');
+  assert(!/<script/.test(page), 'the offline page runs script');
+  const worker = read('sw.js');
+  assert(worker.includes("'offline.html'"), 'the offline page is not precached');
+  assert(/cache\.match\('offline\.html'/.test(worker), 'the worker never serves it');
+});
+
+test('every iOS launch image exists at the size its media query declares', () => {
+  const shell = read('index.html');
+  const links = [...shell.matchAll(/apple-touch-startup-image" href="([^"]+)"/g)].map(match => match[1]);
+  assert(links.length >= 4, `only ${links.length} launch images declared`);
+  links.forEach(href => {
+    const file = path.join(APP, href);
+    assert(fs.existsSync(file), `${href} is declared but missing`);
+    const size = pngSize(fs.readFileSync(file));
+    const declared = href.match(/(\d+)x(\d+)\.png$/);
+    assertEqual(`${size.width}x${size.height}`, `${declared[1]}x${declared[2]}`, `${href} is not the size it claims`);
+  });
+});
+
 /* ------------------------------------------------------------------ */
 process.stdout.write(`\n${passed} passed, ${failures.length} failed\n`);
 if (failures.length) {

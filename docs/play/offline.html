@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TaskMeet — offline</title>
+<meta name="theme-color" content="#176b55">
+<style>
+  :root { color-scheme: light dark; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    display: grid;
+    place-items: center;
+    background: #f4f6f2;
+    color: #1b241e;
+    font: 15px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    padding: 24px;
+    text-align: center;
+  }
+  main { max-width: 30rem; }
+  .mark {
+    width: 56px; height: 56px; margin: 0 auto 18px;
+    border-radius: 14px; background: #176b55;
+    display: grid; place-items: center; color: #fff; font-size: 26px;
+  }
+  h1 { font-size: 1.25rem; margin: 0 0 .5rem; letter-spacing: -.01em; }
+  p { margin: 0 0 .75rem; color: #4b5750; }
+  button {
+    margin-top: .5rem; padding: 10px 18px; border: 0; border-radius: 10px;
+    background: #176b55; color: #fff; font: inherit; font-weight: 600; cursor: pointer;
+  }
+  small { display: block; margin-top: 1.25rem; color: #6b746d; font-size: 12px; }
+  @media (prefers-color-scheme: dark) {
+    body { background: #202925; color: #e7eee9; }
+    p { color: #a1afa6; }
+    small { color: #8b978e; }
+  }
+</style>
+</head>
+<body>
+  <main>
+    <div class="mark" aria-hidden="true">✎</div>
+    <h1>You are offline, and this build is not cached yet</h1>
+    <p>The app itself is safe: your vault lives in this browser, not on a server. This page appears only when a new version was deployed and the first load of it happened without a network.</p>
+    <p>Reconnect once and this screen stops appearing — from then on TaskMeet opens with the network off.</p>
+    <button type="button" onclick="location.reload()">Try again</button>
+    <small>Nothing you wrote was sent anywhere. Nothing was lost.</small>
+  </main>
+</body>
+</html>

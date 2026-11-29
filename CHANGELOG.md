@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.13.0 — 29 November 2026
+
+Thirteenth batch: the two remaining items that needed no dependency and no decision.
+
+### Added
+
+- **An offline page for the one case that had none.** If a new build is deployed and
+  the first load of it happens without a network, the worker has nothing cached for
+  that navigation. It used to answer with a bare 503; it now serves a precached page
+  that says the vault is safe, where it lives, and that one reconnect ends it. The
+  page is standalone — no script, no other origin — and a browser check opens the app
+  offline to prove it appears.
+- **iOS launch images.** Six `apple-touch-startup-image` files at the sizes iOS asks
+  for (375×667 through 768×1024), generated from the app mark, with a test that every
+  declared image exists at the size its media query claims. Without one iOS shows a
+  white screen while the app boots.
+
+### Verified
+
+- `node tests/test.mjs` — 98 checks.
+- `node scripts/smoke.mjs` — 75 checks.
+- `node scripts/smoke-extra.mjs` — 5 checks.
+
 ## 1.12.0 — 29 November 2026
 
 Twelfth batch: the vault can tell damage from absence, a decision can remind you

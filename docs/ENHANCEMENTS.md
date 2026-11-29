@@ -26,9 +26,9 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 |---|---|---|---|---|---|---|
 | B1 | Derive the SW cache name from `VERSION` at build time; CI fails if it is stale | A forgotten bump serves stale files forever with no signal | S | Low | P2 | open |
 | B2 | Background Sync / Periodic Sync for reminder checks | Reminders only fire while a tab is open | L | High | P3 | open |
-| B3 | Precached "app updated" page shown on first offline navigation after deploy | Users cannot tell an old build from a new one offline | S | Low | P3 | open |
+| B3 | Precached offline page for a first navigation after a deploy | A deploy opened offline answered with a bare 503 | S | Low | P3 | done |
 | B4 | Cache size budget check in CI (fail over 2 MB) | Keeps the offline promise cheap on mobile data | S | Low | P2 | open |
-| B5 | `apple-touch-startup-image` and iOS splash set | iOS shows a white flash on launch from home screen | S | Low | P3 | open |
+| B5 | `apple-touch-startup-image` set for iOS | iOS showed white while the app booted | S | Low | P3 | done |
 | B6 | Shortcuts deep-link handling (`?action=capture`, `?view=decisions`) | The manifest advertises three shortcuts; the app ignores the query string | S | Low | P1 | done |
 
 ## C. Search and retrieval
@@ -197,6 +197,6 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | Blocked on a human | 3 (I8 screen reader, O1 Pages, O2 repo metadata) |
 | Cancelled | 1 (O3 second host — GitHub Pages only) |
 | Declined with evidence | 1 (J4 theme CSS split — measured at 32 KB gzipped total) |
-| Done | 68 (A0, A1, A2, A3, A4, A7, A8, B6, C1, C2, C3, C5, C6, D1, D2, D3, D4, D6, D7, E1, E2, E3, E4, E5, E6, F1, F3, F4, F5, F6, G1, G2, G3, G4, G5, H2, H3, H4, I1, I2, I3, I4, I5, I6, I7, J1, J2, J5, K2, K8, L2, L3, L5, M1, M2, M3, M4, M5, M6, N1, N2, N3, N5, N6, O5, O6) |
+| Done | 70 (A0, A1, A2, A3, A4, A7, A8, B3, B5, B6, C1, C2, C3, C5, C6, D1, D2, D3, D4, D6, D7, E1, E2, E3, E4, E5, E6, F1, F3, F4, F5, F6, G1, G2, G3, G4, G5, H2, H3, H4, I1, I2, I3, I4, I5, I6, I7, J1, J2, J5, K2, K8, L2, L3, L5, M1, M2, M3, M4, M5, M6, N1, N2, N3, N5, N6, O5, O6) |
 
 Counted from this file, not estimated: every row whose first cell matches `[A-P]<n>`. Re-run the count after editing.

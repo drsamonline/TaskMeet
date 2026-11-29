@@ -11,13 +11,14 @@
  */
 'use strict';
 
-const CACHE = 'taskmeet-v14';
+const CACHE = 'taskmeet-v15';
 const SHELL = 'index.html';
 
 const ASSETS = [
   './',
   'index.html',
   'manifest.webmanifest',
+  'offline.html',
   'icons/icon.svg',
   'icons/icon-192.png',
   'icons/icon-512.png',
@@ -120,8 +121,13 @@ self.addEventListener('fetch', event => {
         return response;
       } catch (_) {
         const cache = await caches.open(CACHE);
-        return (await cache.match(request, { ignoreSearch: true })) || (await cache.match(SHELL)) ||
-          new Response('TaskMeet is offline and the app shell is not cached yet. Reconnect once.', { status: 503, headers: { 'Content-Type': 'text/plain' } });
+        const cached = (await cache.match(request, { ignoreSearch: true })) || (await cache.match(SHELL));
+        if (cached) return cached;
+        // Nothing for this navigation yet — a fresh deploy opened offline. Show the
+        // precached page that says so, rather than a bare 503 from the browser.
+        const offline = await cache.match('offline.html', { ignoreSearch: true });
+        if (offline) return offline;
+        return new Response('TaskMeet is offline and the app shell is not cached yet. Reconnect once.', { status: 503, headers: { 'Content-Type': 'text/plain' } });
       }
     })());
     return;

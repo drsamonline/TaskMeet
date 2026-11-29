@@ -4,7 +4,7 @@ The pending page. Every row is a claim with the command that proves it. Run the 
 
 Repo: <https://github.com/drsamonline/TaskMeet> · App: `docs/play/` · Landing: `docs/index.html` · Release: [v1.0.0](https://github.com/drsamonline/TaskMeet/releases/tag/v1.0.0)
 
-_Updated: 29 November 2026 · release 1.12.0 · 85 tracked files_
+_Updated: 29 November 2026 · release 1.13.0 · 92 tracked files_
 
 ## 1. Done
 
@@ -103,6 +103,8 @@ _Updated: 29 November 2026 · release 1.12.0 · 85 tracked files_
 | 91 | Threat-model claims asserted, not described | unit → no eval / new Function / document.write / cross-origin / inline handlers |
 | 92 | Two-tab adoption checked in the browser | `npm run smoke:extra` → `the other tab picks up a write it did not make` |
 | 93 | Cross-tab comparison fixed for sealed payloads | `sealedSelf` baseline at boot |
+| 94 | Offline page for a first navigation after a deploy | `smoke:extra` → `an uncached navigation offline shows the offline page` |
+| 95 | Six iOS launch images at the sizes iOS asks for | unit → `every iOS launch image exists at the size its media query declares` |
 
 ## 2. Left — blocked on a human or a credential
 
