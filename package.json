@@ -1,6 +1,6 @@
 {
   "name": "taskmeet",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "description": "Turn meeting notes into a decision ledger and the follow-ups that hold it up. Private, offline, no account.",
   "keywords": [
     "offline",
@@ -28,7 +28,8 @@
     "verify": "npm test && npm run smoke",
     "pack": "node scripts/pack.mjs",
     "changelog": "node scripts/changelog.mjs",
-    "screenshots": "node scripts/screenshots.mjs"
+    "screenshots": "node scripts/screenshots.mjs",
+    "screenshots:check": "node scripts/screenshots.mjs --check"
   },
   "devDependencies": {
     "puppeteer-core": "^23.0.0",

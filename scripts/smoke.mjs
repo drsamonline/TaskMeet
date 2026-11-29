@@ -535,6 +535,39 @@ try {
   });
   check('a registered worker can receive notification actions', workerActions.registered, JSON.stringify(workerActions));
 
+  // ---- recent searches, template picker, reordering, duplicate warning
+  await tap(page, '.sidebar-link[data-view="Search"]');
+  await page.evaluate(() => {
+    const field = document.querySelector('#vaultSearch');
+    field.value = 'security';
+    field.dispatchEvent(new Event('input'));
+  });
+  await new Promise(resolve => setTimeout(resolve, 600));
+  const savedSearch = await page.evaluate(() => ({
+    chips: document.querySelectorAll('#savedSearches .saved-search').length,
+    first: document.querySelector('#savedSearches .saved-search')?.textContent || ''
+  }));
+  check('a search is remembered as a recent query', savedSearch.chips >= 1 && savedSearch.first === 'security', JSON.stringify(savedSearch));
+
+  await page.evaluate(() => document.querySelector('#captureBtn')?.click());
+  await new Promise(resolve => setTimeout(resolve, 400));
+  const templatePicker = await page.evaluate(() => ({
+    select: Boolean(document.querySelector('#captureTemplate')),
+    options: document.querySelectorAll('#captureTemplate option').length
+  }));
+  check('the capture sheet offers meeting templates', templatePicker.select && templatePicker.options >= 3, JSON.stringify(templatePicker));
+  await page.evaluate(() => document.querySelector('#modal')?.classList.add('hidden'));
+
+  await tap(page, '.sidebar-link[data-view="Today"]');
+  // An earlier check left the Done filter on; the reorder test needs the open list.
+  await page.evaluate(() => document.querySelector('.task-filter[data-task-filter="all"]')?.click());
+  await new Promise(resolve => setTimeout(resolve, 400));
+  const orderBefore = await page.evaluate(() => JSON.parse(localStorage.getItem('taskmeet-vault-v1')).tasks.map(task => task.id));
+  await page.evaluate(() => document.querySelectorAll('#taskList .move-task[data-direction="1"]')[0]?.click());
+  await new Promise(resolve => setTimeout(resolve, 400));
+  const orderAfter = await page.evaluate(() => JSON.parse(localStorage.getItem('taskmeet-vault-v1')).tasks.map(task => task.id));
+  check('a follow-up can be moved in the list', orderBefore[0] !== orderAfter[0] && orderAfter.length === orderBefore.length, `${orderBefore.slice(0,2)} → ${orderAfter.slice(0,2)}`);
+
   // ---- markdown export builder, in the page
   const markdown = await page.evaluate(() => {
     const built = window.TaskMeetMarkdown.build({

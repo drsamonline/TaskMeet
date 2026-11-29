@@ -4,7 +4,7 @@ The pending page. Every row is a claim with the command that proves it. Run the 
 
 Repo: <https://github.com/drsamonline/TaskMeet> · App: `docs/play/` · Landing: `docs/index.html` · Release: [v1.0.0](https://github.com/drsamonline/TaskMeet/releases/tag/v1.0.0)
 
-_Updated: 29 November 2026 · release 1.8.0 · 80 tracked files_
+_Updated: 29 November 2026 · release 1.10.0 · 82 tracked files_
 
 ## 1. Done
 
@@ -79,6 +79,19 @@ _Updated: 29 November 2026 · release 1.8.0 · 80 tracked files_
 | 67 | `.ics` names the real time zone | unit → `the calendar names the zone its all-day dates are written in` | done |
 | 68 | Notification action buttons through the service worker | `sw.js` `notificationclick`; `?action=reminders` deep link | done |
 | 69 | `referrer` meta on both pages | unit → `both pages ask the browser to send no referrer` | done |
+| 70 | Vault schema version + migration (v1 → v2), newer vaults untouched | unit → 5 migration assertions | done |
+| 71 | Cross-tab merge, add-only, with a preview | unit → 3 merge assertions; `offerMerge()` | done |
+| 72 | Done archive grouped by month with completion dates | smoke → `the Done filter groups by month and shows the completion date` | done |
+| 73 | Live regions for search and ledger counts | unit → `the ledger count is announced when it changes` | done |
+| 74 | `robots.txt`, `sitemap.xml` | unit → `robots.txt and sitemap.xml are valid…` | done |
+| 75 | CI gates: version agreement, changelog section, tag matches VERSION | `.github/workflows/ci.yml`, `release.yml` | done |
+| 76 | Recent searches under the search box | smoke → `a search is remembered as a recent query` | done |
+| 77 | A hit opens at the matched sentence | `markMatch()`, `flashRow()` | done |
+| 78 | Duplicate-decision check before logging | unit → 2 similarity assertions; `confirmDuplicate()` | done |
+| 79 | Meeting templates in the capture sheet | smoke → `the capture sheet offers meeting templates` | done |
+| 80 | Reorder follow-ups by drag or ↑/↓ | smoke → `a follow-up can be moved in the list` | done |
+| 81 | Visual baseline: `npm run screenshots:check` | exit 1 on a changed label, 0 after reverting | done |
+| 82 | J4 measured and declined | 154 KB raw / 32 KB gzipped in total | declined |
 
 ## 2. Left — blocked on a human or a credential
 

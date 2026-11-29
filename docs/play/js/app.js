@@ -14,6 +14,7 @@
   let reminderTimer;
   let previousFocus = null;
   let searchIndex = null;
+  let dragTaskId = null;
   let undo = null;
   let storageErrorShown = false;
   let lastSavedPayload = null; // what this tab last wrote, to tell ours from theirs
@@ -502,13 +503,30 @@
   }
 
   function capture() {
-         openModal('Quick capture', `<p class="text-[12px] on-accent-soft mt-0 mb-4">Save a thought to your local inbox. Nothing leaves this browser.</p>        <div class="mb-2 flex justify-end"><button id="pasteCapture" type="button" class="rounded-lg border border-[var(--color-line)] px-2.5 py-1.5 text-[10px] font-semibold text-[var(--color-primary)]">Paste from clipboard</button></div><textarea id="captureText" autofocus rows="5" placeholder="A decision, a meeting note, something to remember…" class="w-full rounded-xl border border-[var(--color-line)] p-3.5 text-[13px] outline-none focus:border-[var(--color-primary)] resize-y"></textarea><div id="captureRelated" class="mt-2" aria-live="polite"></div>${filePicker('captureFiles')}<div class="flex flex-wrap items-center justify-between gap-2 mt-3"><div class="flex flex-wrap gap-2"><button class="type-chip selected" data-type="Note">Note</button><button class="type-chip" data-type="Meeting">Meeting</button><button class="type-chip" data-type="Decision">Decision</button><button class="type-chip" data-type="Task">Task</button></div><button id="analyzeCapture" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[10px] font-semibold on-accent hover:bg-[var(--color-accent)]">Analyze locally ✦</button></div><div id="lensResult" class="hidden mt-3 rounded-xl border border-[var(--color-line)] bg-[var(--color-accent)] p-3"></div><div class="flex justify-between items-center mt-5"><span class="text-[10px] on-accent-soft">Saved on this device</span><button id="saveCapture" class="rounded-lg bg-[var(--color-primary)] px-4 py-2.5 text-[11px] font-semibold text-[var(--color-primary-contrast)]">Save capture</button></div>`); 
+         openModal('Quick capture', `<p class="text-[12px] on-accent-soft mt-0 mb-4">Save a thought to your local inbox. Nothing leaves this browser.</p>        <div class="mb-2 flex flex-wrap items-center justify-between gap-2"><label class="flex items-center gap-2 text-[10px] font-semibold on-accent-soft">Template<select id="captureTemplate" class="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-[10px]"><option value="">Blank note</option></select></label><button id="pasteCapture" type="button" class="rounded-lg border border-[var(--color-line)] px-2.5 py-1.5 text-[10px] font-semibold text-[var(--color-primary)]">Paste from clipboard</button></div><textarea id="captureText" autofocus rows="5" placeholder="A decision, a meeting note, something to remember…" class="w-full rounded-xl border border-[var(--color-line)] p-3.5 text-[13px] outline-none focus:border-[var(--color-primary)] resize-y"></textarea><div id="captureRelated" class="mt-2" aria-live="polite"></div>${filePicker('captureFiles')}<div class="flex flex-wrap items-center justify-between gap-2 mt-3"><div class="flex flex-wrap gap-2"><button class="type-chip selected" data-type="Note">Note</button><button class="type-chip" data-type="Meeting">Meeting</button><button class="type-chip" data-type="Decision">Decision</button><button class="type-chip" data-type="Task">Task</button></div><button id="analyzeCapture" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[10px] font-semibold on-accent hover:bg-[var(--color-accent)]">Analyze locally ✦</button></div><div id="lensResult" class="hidden mt-3 rounded-xl border border-[var(--color-line)] bg-[var(--color-accent)] p-3"></div><div class="flex justify-between items-center mt-5"><span class="text-[10px] on-accent-soft">Saved on this device</span><button id="saveCapture" class="rounded-lg bg-[var(--color-primary)] px-4 py-2.5 text-[11px] font-semibold text-[var(--color-primary-contrast)]">Save capture</button></div>`); 
            attachRelatedHints($('#captureText'), $('#captureRelated'));
            $$('.type-chip', panel).forEach(button => button.onclick = () => {
         $$('.type-chip', panel).forEach(item => item.classList.remove('selected'));
         button.classList.add('selected');
       });
 
+     const templateSelect = $('#captureTemplate');
+     if (templateSelect) {
+       templateSelect.innerHTML = `<option value="">Blank note</option>` + (state.meetingTemplates || [])
+         .map((template, index) => `<option value="${index}">${escapeHTML(template.name)}</option>`).join('');
+       templateSelect.onchange = () => {
+         const template = (state.meetingTemplates || [])[Number(templateSelect.value)];
+         if (!template) return;
+         const field = $('#captureText');
+         if (field.value.trim() && !window.confirm('Replace what you have typed with the template?')) {
+           templateSelect.value = '';
+           return;
+         }
+         field.value = template.body;
+         field.dispatchEvent(new Event('input'));
+         field.focus();
+       };
+     }
      $('#pasteCapture')?.addEventListener('click', async () => {
        try {
          if (!navigator.clipboard?.readText) throw new Error('This browser will not let a page read the clipboard. Paste with Ctrl+V instead.');
@@ -629,11 +647,12 @@
         return `<label class="flex items-start gap-2 py-2 text-[11px] text-[var(--color-text)]"><input type="checkbox" class="meeting-action mt-0.5 accent-[#176b55]" data-index="${index}" checked><span>${escapeHTML(text)}${bits ? `<span class="mt-1 block text-[9px] on-accent-soft">${escapeHTML(bits)}</span>` : ''}</span></label>`;
       }).join('');
       openModal('Review meeting takeaways', `<p class="text-[11px] on-accent-soft mt-0 mb-4">The meeting note is saved in your inbox. Choose what becomes a decision or task—nothing is added without your approval.</p><div class="max-h-[48vh] overflow-y-auto">${decisionCards || '<div class="rounded-xl bg-[var(--color-accent)] p-4 text-[11px] on-accent-soft">No clear decision phrases found. Your source note is saved; you can log decisions from the ledger any time.</div>'}${actions.length ? `<div class="border-t border-[var(--color-line)] mt-4 pt-3"><h3 class="text-[11px] font-semibold mb-1">Possible action items</h3>${actionRows}</div>` : ''}</div><div class="flex justify-between items-center border-t border-[var(--color-line)] mt-4 pt-4"><span class="text-[10px] on-accent-soft">${candidates.length} decision · ${actions.length} action${actions.length === 1 ? '' : 's'} found</span><button id="saveMeetingActions" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[10px] font-semibold text-[var(--color-primary)]">Save selected tasks</button></div>`);
-      $$('.approve-candidate', panel).forEach(button => button.onclick = () => {
+      $$('.approve-candidate', panel).forEach(button => button.onclick = async () => {
         const index = Number(button.dataset.index);
         const title = $(`.meeting-decision[data-index="${index}"]`, panel)?.value.trim();
         if (!title) return;
         const confidence = $(`.meeting-confidence[data-index="${index}"]`, panel)?.value || 'Tentative';
+        if (!(await confirmDuplicate(title))) return;
                  state.decisions.unshift([nextDecisionId(), title, 'Proposed', new Date().toLocaleDateString(), 'Meeting note', 'Extracted from a meeting note; awaiting review.', { sourceNoteId: meeting.id, confidence, alternatives: '', reviewDue: '' }]);
         candidates.splice(index, 1);
         save();
@@ -933,7 +952,7 @@
     Projects: `<div class="mb-7"><div class="text-[11px] uppercase tracking-[1.3px] on-accent-soft font-bold mb-2">Work with a shared thread</div><h1 class="font-heading text-[32px] font-bold m-0">Projects<span class="text-[var(--color-primary)]">.</span></h1><p class="text-[13px] on-accent-soft mt-2">Your notes make connections. You decide what becomes a project.</p></div><div class="grid sm:grid-cols-2 gap-4"><div class="rounded-[15px] bg-white border border-[var(--color-line)] p-5"><h2 class="font-heading text-[16px] font-bold m-0">Okta rollout</h2><p class="text-[11px] on-accent-soft mt-1">Customer platform · 12 notes</p><div class="mt-4 pt-3 border-t border-[var(--color-line)] text-[10px] on-accent-soft">1 decision · 3 open tasks</div></div><div class="rounded-[15px] bg-white border border-[var(--color-line)] p-5"><h2 class="font-heading text-[16px] font-bold m-0">Onboarding refresh</h2><p class="text-[11px] on-accent-soft mt-1">Product experience · 8 notes</p><div class="mt-4 pt-3 border-t border-[var(--color-line)] text-[10px] on-accent-soft">2 decisions · 2 open tasks</div></div></div>`,
     People: `<div class="mb-7"><div class="text-[11px] uppercase tracking-[1.3px] on-accent-soft font-bold mb-2">The people behind the work</div><h1 class="font-heading text-[32px] font-bold m-0">People<span class="text-[var(--color-primary)]">.</span></h1><p class="text-[13px] on-accent-soft mt-2">A useful index built from your notes.</p></div><div class="rounded-[15px] bg-white border border-[var(--color-line)] divide-y divide-[#edf0ec]"><div class="p-4"><strong class="text-[12px]">Maya Chen</strong><span class="text-[10px] on-accent-soft ml-2">Security · 9 mentions</span></div><div class="p-4"><strong class="text-[12px]">Jordan Rivera</strong><span class="text-[10px] on-accent-soft ml-2">Customer success · 6 mentions</span></div><div class="p-4"><strong class="text-[12px]">Sam Kim</strong><span class="text-[10px] on-accent-soft ml-2">Product · 4 mentions</span></div></div>`,
     Procedures: `<div class="mb-7"><div class="text-[11px] uppercase tracking-[1.3px] on-accent-soft font-bold mb-2">How you do the work</div><h1 class="font-heading text-[32px] font-bold m-0">Procedures<span class="text-[var(--color-primary)]">.</span></h1><p class="text-[13px] on-accent-soft mt-2">Repeated patterns become suggestions. Nothing is created without your say.</p></div><div class="rounded-[15px] bg-white border border-[var(--color-line)] p-5"><span class="text-[9px] on-accent bg-[var(--color-accent)] rounded-full px-2 py-1">Verified · Feb 12</span><h2 class="font-heading text-[17px] font-bold mt-3 mb-1">Weekly customer handoff</h2><ol class="mt-5 space-y-3 text-[12px] text-[var(--color-text)] list-decimal pl-5"><li>Review open customer threads and identify an owner.</li><li>Share the latest account context before the handoff.</li><li>Confirm next action and due date with the new owner.</li></ol><button id="verifyProcedure" class="mt-4 text-[11px] text-[var(--color-primary)] font-semibold">Verify now</button></div>`,
-         Search: `<div class="mb-7"><div class="text-[11px] uppercase tracking-[1.3px] on-accent-soft font-bold mb-2">Answers with receipts</div><h1 class="font-heading text-[32px] font-bold m-0">Search your vault<span class="text-[var(--color-primary)]">.</span></h1><p class="text-[13px] on-accent-soft mt-2">Search decisions, captured notes, and tasks stored on this device.</p></div><div class="flex gap-2"><input id="vaultSearch" type="search" autocomplete="off" class="flex-1 rounded-xl border border-[var(--color-line)] bg-white px-4 py-3 text-[13px] outline-none" placeholder="Search decisions, notes, and tasks"><button id="runSearch" class="bg-[var(--color-primary)] text-[var(--color-primary-contrast)] rounded-xl px-5 text-[12px] font-semibold">Search</button></div><p id="searchCount" role="status" aria-live="polite" class="mt-4 mb-0 text-[10px] text-[var(--color-muted)]"></p><div id="searchResults" class="mt-2"></div>`,
+         Search: `<div class="mb-7"><div class="text-[11px] uppercase tracking-[1.3px] on-accent-soft font-bold mb-2">Answers with receipts</div><h1 class="font-heading text-[32px] font-bold m-0">Search your vault<span class="text-[var(--color-primary)]">.</span></h1><p class="text-[13px] on-accent-soft mt-2">Search decisions, captured notes, and tasks stored on this device.</p></div><div class="flex gap-2"><input id="vaultSearch" type="search" autocomplete="off" class="flex-1 rounded-xl border border-[var(--color-line)] bg-white px-4 py-3 text-[13px] outline-none" placeholder="Search decisions, notes, and tasks"><button id="runSearch" class="bg-[var(--color-primary)] text-[var(--color-primary-contrast)] rounded-xl px-5 text-[12px] font-semibold">Search</button></div><div id="savedSearches" class="mt-3 flex flex-wrap items-center gap-1.5"></div><p id="searchCount" role="status" aria-live="polite" class="mt-3 mb-0 text-[10px] text-[var(--color-muted)]"></p><div id="searchResults" class="mt-2"></div>`,
          Story: `<div class="mb-7 flex flex-wrap items-end justify-between gap-4"><div><div class="text-[11px] uppercase tracking-[1.3px] on-accent-soft font-bold mb-2">A living thread from your vault</div><h1 class="font-heading text-[32px] tracking-[-1.2px] font-bold m-0">Your story<span class="text-[var(--color-primary)]">.</span></h1><p class="text-[13px] on-accent-soft mt-2">Built automatically from your notes, decisions, and next steps. Your words stay in this browser.</p></div><button id="editStory" class="rounded-lg bg-[var(--color-primary)] px-4 py-2.5 text-[11px] font-semibold text-[var(--color-primary-contrast)]">Shape the story</button></div><div id="storyViewContent"></div>`,
            Settings: `<div class="mb-6"><div class="text-[11px] uppercase tracking-[1.3px] on-accent-soft font-bold mb-2">Make Note feel like yours</div><h1 class="font-heading text-[32px] font-bold m-0">Settings<span class="text-[var(--color-primary)]">.</span></h1><p class="text-[13px] on-accent-soft mt-2">Personalize your workspace. Your choices stay in this browser.</p></div><div class="max-w-[820px] grid gap-4 lg:grid-cols-2"><section class="rounded-2xl bg-white border border-[var(--color-line)] p-5"><h2 class="m-0 font-heading text-[15px] font-bold">Your profile</h2><label for="profileNameInput" class="mt-4 block text-[10px] font-semibold on-accent-soft">What should we call you?</label><div class="mt-1.5 flex gap-2"><input id="profileNameInput" maxlength="50" value="${escapeHTML(state.profileName)}" class="min-w-0 flex-1 rounded-lg border border-[var(--color-line)] px-3 py-2.5 text-[12px]"><button id="saveProfileName" class="rounded-lg bg-[var(--color-primary)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary-contrast)]">Save</button></div><button id="showTutorial" class="mt-4 text-[11px] font-semibold text-[var(--color-primary)]">Show the first-launch guide →</button></section><section class="rounded-2xl bg-white border border-[var(--color-line)] p-5 lg:col-span-2"><h2 class="m-0 font-heading text-[15px] font-bold">Choose a visual theme</h2><p class="mt-1 text-[10px] on-accent-soft">Choose from a smaller set of distinct palettes and styles. Your notes stay unchanged.</p><div class="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(240px,1.25fr)] sm:items-center"><div class="flex items-center gap-3 rounded-xl border border-[var(--color-line)] bg-[var(--color-accent)] p-3"><span id="themeSelectionSwatch" class="theme-swatch theme-swatch-${state.mood}" style="--swatch-primary:${THEME_CATALOG.find(([id])=>id===state.mood)?.[4][0] || '#176b55'};--swatch-secondary:${THEME_CATALOG.find(([id])=>id===state.mood)?.[4][1] || '#d8eadf'};--swatch-base:${THEME_CATALOG.find(([id])=>id===state.mood)?.[4][2] || '#f4f8f3'}" aria-hidden="true"><i></i><i></i><i></i></span><div class="min-w-0"><div class="text-[9px] uppercase tracking-[.9px] on-accent-soft">Current theme</div><strong id="themeSelectionLabel" class="block truncate text-[12px]">${THEME_CATALOG.find(([id])=>id===state.mood)?.[2] || 'Garden'}</strong></div></div><label class="block"><span class="mb-1.5 block text-[10px] font-semibold on-accent-soft">Choose a theme</span><select id="themeSelect" class="theme-select w-full rounded-xl border border-[var(--color-line)] bg-white px-3 py-3 text-[12px] font-medium outline-none focus:border-[var(--color-primary)]">${THEME_CATALOG.map(([id,icon,title,description])=>`<option value="${id}" ${state.mood===id?'selected':''}>${icon ? `${icon} ` : ''}${title} — ${description}</option>`).join('')}</select></label></div></section><section class="rounded-2xl bg-white border border-[var(--color-line)] p-5 lg:col-span-2"><h2 class="m-0 font-heading text-[15px] font-bold">Workspace features</h2><p class="mt-1 mb-3 text-[10px] on-accent-soft">Turn sections on or off without deleting any saved notes or files.</p><div class="grid gap-2 sm:grid-cols-2">${[['decisions','Decision ledger'],['tasks','Tasks & daily threads'],['story','Automatic Story tab'],['attachments','Photo & document attachments'],['reminders','Reminders & notifications']].map(([key,label])=>`<label class="flex items-center justify-between rounded-xl border border-[var(--color-line)] px-3 py-2.5 text-[11px]"><span>${label}</span><input type="checkbox" class="feature-toggle accent-[#176b55]" data-feature="${key}" ${state.features[key] ? 'checked' : ''}></label>`).join('')}</div></section><section class="rounded-2xl bg-white border border-[var(--color-line)] p-5 lg:col-span-2"><h2 class="m-0 font-heading text-[15px] font-bold">Privacy & reminders</h2><p class="mt-1 text-[10px] on-accent-soft">Your vault is stored locally. Browser alerts are optional; in-app reminders remain available.</p><button id="notificationSettings" class="mt-2 rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] text-[var(--color-primary)] font-semibold">${state.notificationsEnabled ? 'Turn off browser notifications' : 'Enable browser notifications'}</button></section></div>`
   };
@@ -1021,7 +1040,7 @@
     notify(`${proposals.length} decision${proposals.length === 1 ? '' : 's'} accepted.`, { action: 'Undo', onAction: applyUndo });
   }
 
-  function decisionDetail(i) {
+  function decisionDetail(i, query = '') {
          const d = state.decisions[i];
      if (!d) return;
      const meta = d[6] && typeof d[6] === 'object' ? d[6] : (d[6] = { confidence: 'Confirmed', alternatives: '', reviewDue: '' });
@@ -1033,6 +1052,7 @@
       $('#searchDecisionContext')?.addEventListener('click', () => searchDecisionContext(d));
       $('#exportDecisionThread')?.addEventListener('click', () => exportDecisionThread(d, linkedNote, linkedTasks));
       $('#printDecisionThread')?.addEventListener('click', () => printDocument('modal'));
+      if (query) markMatch(panel, query);
       $('#openSuccessor')?.addEventListener('click', () => {
         const successor = state.decisions.findIndex(decision => decision[0] === meta.supersededBy);
         if (successor >= 0) decisionDetail(successor);
@@ -1075,6 +1095,29 @@
     });
   }
 
+  // The same decision gets logged twice from two meetings. This warns, and the
+  // person decides — it does not block, because two similar decisions can be real.
+  function findSimilarDecision(title) {
+    if (!window.TaskMeetSearch?.similarity) return null;
+    let best = null;
+    (state.decisions || []).forEach(decision => {
+      const score = window.TaskMeetSearch.similarity(title, decision[1]);
+      if (score >= 0.6 && (!best || score > best.score)) best = { score, decision };
+    });
+    return best;
+  }
+
+  function confirmDuplicate(title) {
+    const similar = findSimilarDecision(title);
+    if (!similar) return Promise.resolve(true);
+    return new Promise(resolve => {
+      openModal('That looks familiar', `<p class="mt-0 text-[11px] leading-relaxed on-accent-soft">“${escapeHTML(title)}” reads ${Math.round(similar.score * 100)}% like an entry you already have. Two similar decisions can both be real — this is a check, not a block.</p><div class="mt-3 rounded-xl border border-[var(--color-line)] p-3"><div class="font-mono text-[10px] text-[var(--color-primary)]">${escapeHTML(similar.decision[0])} · ${escapeHTML(similar.decision[2])}</div><div class="mt-1 text-[12px] font-semibold">${escapeHTML(similar.decision[1])}</div><div class="mt-1 text-[10px] on-accent-soft">${escapeHTML(String(similar.decision[5] || '').slice(0, 160))}</div></div><div class="mt-4 flex flex-wrap justify-end gap-2"><button id="dupCancel" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Cancel</button><button id="dupOpenExisting" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Open the existing one</button><button id="dupAddAnyway" type="button" class="rounded-lg bg-[var(--color-primary)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary-contrast)]">Add it anyway</button></div>`);
+      $('#dupCancel').onclick = () => { closeModal(); resolve(false); };
+      $('#dupOpenExisting').onclick = () => { closeModal(); decisionDetail(state.decisions.indexOf(similar.decision)); resolve(false); };
+      $('#dupAddAnyway').onclick = () => { closeModal(); resolve(true); };
+    });
+  }
+
   function newDecision() {
     const nextId = nextDecisionId();
     openModal('Log a decision', `<label class="block text-[10px] font-semibold on-accent-soft mb-1.5">Decision title</label><input id="decisionTitle" class="w-full rounded-lg border border-[var(--color-line)] px-3 py-2.5 text-[12px]" placeholder="What did you decide?"><label class="block text-[10px] font-semibold on-accent-soft mt-4 mb-1.5">Context and rationale</label><textarea id="decisionBody" rows="3" class="w-full rounded-lg border border-[var(--color-line)] px-3 py-2.5 text-[12px]" placeholder="Why this, and what did you consider?"></textarea><label class="block text-[10px] font-semibold on-accent-soft mt-3 mb-1.5">Alternatives considered (optional)</label><textarea id="decisionAlternatives" rows="2" class="w-full rounded-lg border border-[var(--color-line)] px-3 py-2.5 text-[12px]" placeholder="What else was on the table?"></textarea><div class="mt-3 grid gap-3 sm:grid-cols-2"><label class="text-[10px] font-semibold">Confidence<select id="decisionConfidence" class="mt-1 block w-full rounded-lg border border-[var(--color-line)] bg-white px-3 py-2 text-[11px]"><option>Tentative</option><option selected>Confirmed</option></select></label><label class="text-[10px] font-semibold">Review date<input id="decisionReviewDate" type="date" class="mt-1 block w-full rounded-lg border border-[var(--color-line)] bg-white px-3 py-2 text-[11px]"></label></div>${filePicker('decisionFiles')}<div class="flex justify-between items-center mt-4"><span class="text-[10px] on-accent-soft">Next ID: ${nextId}</span><button id="saveDecision" class="bg-[var(--color-primary)] text-[var(--color-primary-contrast)] rounded-lg px-4 py-2.5 text-[11px] font-semibold">Save as proposed</button></div>`);
@@ -1084,6 +1127,7 @@
         $('#decisionTitle').focus();
         return;
       }
+      if (!(await confirmDuplicate(title))) return;
              state.decisions.unshift([nextId, title, 'Proposed', new Date().toLocaleDateString(), 'Quick capture', $('#decisionBody').value.trim() || 'New decision, awaiting review.', { confidence: $('#decisionConfidence').value, alternatives: $('#decisionAlternatives').value.trim(), reviewDue: $('#decisionReviewDate').value, health: 'On track' }]);
        await storeFiles($('#decisionFiles').files, 'decision', nextId);
        save();
@@ -1199,22 +1243,90 @@
     }, 1200);
   }
 
-  function openSearchHit(type, index) {
-    if (type === 'decision') decisionDetail(index);
+  function openSearchHit(type, index, query = '') {
+    if (type === 'decision') decisionDetail(index, query);
     else if (type === 'note') noteDetail(index);
     else if (type === 'reminder') showNotifications();
     else {
       taskFilter = 'all';
       $('.sidebar-link[data-view="Today"]')?.click();
       renderTasks();
-      notify(`Follow-up: ${state.tasks[index]?.text || ''}`);
+      const task = state.tasks[index];
+      flashRow(task);
+      notify(`Follow-up: ${task?.text || ''}`);
     }
+  }
+
+  // Wrap the first occurrence of a search term and bring it into view, so a hit
+  // opens at the sentence that matched rather than at the top of a long entry.
+  function markMatch(root, query) {
+    if (!root || !query) return;
+    const terms = (window.TaskMeetSearch?.tokenize ? window.TaskMeetSearch.tokenize(query) : [])
+      .filter(term => term.length > 2)
+      .slice(0, 3);
+    if (!terms.length) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: node => (node.parentElement?.closest('script,style,mark') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
+    });
+    const nodes = [];
+    while (walker.nextNode()) nodes.push(walker.currentNode);
+    for (const node of nodes) {
+      const lower = node.nodeValue.toLowerCase();
+      const hit = terms.map(term => lower.indexOf(term)).filter(at => at >= 0).sort((a, b) => a - b)[0];
+      if (hit === undefined) continue;
+      const term = terms.find(item => lower.indexOf(item) === hit) || '';
+      const range = document.createRange();
+      range.setStart(node, hit);
+      range.setEnd(node, Math.min(node.nodeValue.length, hit + term.length));
+      const mark = document.createElement('mark');
+      mark.className = 'search-flash';
+      range.surroundContents(mark);
+      mark.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return;
+    }
+  }
+
+  function flashRow(task) {
+    if (!task) return;
+    const rows = [...document.querySelectorAll('#taskList > div')];
+    const row = rows.find(item => item.textContent.includes(task.text));
+    if (!row) return;
+    row.classList.add('search-flash-row');
+    row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    window.setTimeout(() => row.classList.remove('search-flash-row'), 2200);
   }
 
   function bindSearch() {
     const input = $('#vaultSearch');
     const results = $('#searchResults');
     if (!input || !results) return;
+    const rememberSearch = query => {
+      const text = query.trim();
+      if (text.length < 2) return;
+      const saved = Array.isArray(state.savedSearches) ? state.savedSearches.filter(item => item !== text) : [];
+      state.savedSearches = [text, ...saved].slice(0, 8);
+      save();
+      renderSavedSearches();
+    };
+
+    const renderSavedSearches = () => {
+      const box = $('#savedSearches');
+      if (!box) return;
+      const saved = Array.isArray(state.savedSearches) ? state.savedSearches : [];
+      box.innerHTML = saved.length
+        ? `<span class="text-[9px] uppercase tracking-wider on-accent-soft">Recent</span>` + saved.map(query => `<span class="inline-flex items-center gap-1 rounded-full border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1"><button type="button" class="saved-search text-[10px] font-semibold text-[var(--color-primary)]" data-query="${escapeHTML(query)}">${escapeHTML(query)}</button><button type="button" class="forget-search text-[10px] on-accent-soft" data-query="${escapeHTML(query)}" aria-label="Forget ${escapeHTML(query)}">×</button></span>`).join('')
+        : '';
+      $$('.saved-search', box).forEach(button => button.onclick = () => {
+        input.value = button.dataset.query;
+        run();
+      });
+      $$('.forget-search', box).forEach(button => button.onclick = () => {
+        state.savedSearches = (state.savedSearches || []).filter(item => item !== button.dataset.query);
+        save();
+        renderSavedSearches();
+      });
+    };
+
     const run = () => {
       const query = input.value.trim();
       if (!query) {
@@ -1234,7 +1346,8 @@
       results.innerHTML = hits.length
         ? `<p class="mb-2 text-[10px] on-accent-soft">${hits.length} result${hits.length === 1 ? '' : 's'} · best match first · ranked on this device</p>` + hits.map(hit => `<button type="button" class="search-hit mb-2 block w-full rounded-xl border border-[var(--color-line)] bg-white p-4 text-left hover:bg-[var(--color-accent)]" data-type="${hit.type}" data-index="${hit.index}"><span class="text-[9px] font-bold uppercase tracking-wider text-[var(--color-primary)]">${label[hit.type] || hit.type}</span><h3 class="mt-1 mb-1 text-[13px] font-semibold">${escapeHTML(hit.title)}</h3><p class="m-0 text-[11px] leading-relaxed on-accent-soft">${hit.snippet}</p></button>`).join('')
         : '<p class="text-[11px] on-accent-soft">No matching notes, decisions, tasks, or reminders. Try fewer words.</p>';
-      $$('.search-hit', results).forEach(button => button.onclick = () => openSearchHit(button.dataset.type, Number(button.dataset.index)));
+      $$('.search-hit', results).forEach(button => button.onclick = () => openSearchHit(button.dataset.type, Number(button.dataset.index), query));
+      if (hits.length) rememberSearch(query);
     };
     // 150 ms of quiet before searching: the index is fast but not free, and every
     // keystroke used to rebuild the whole result list.
@@ -1245,6 +1358,7 @@
     };
     $('#runSearch').onclick = run;
     input.onkeydown = event => { if (event.key === 'Enter') { event.preventDefault(); run(); } };
+    renderSavedSearches();
     run();
   }
 
@@ -1692,7 +1806,7 @@
       }
       const row = document.createElement('div');
       row.className = 'flex items-start gap-3 border-b border-[var(--color-line)] py-3.5';
-             row.innerHTML = `<div class="min-w-0 flex-1"><label class="flex items-start gap-3 cursor-pointer"><input type="checkbox" class="mt-1 accent-[#176b55]" ${task.done ? 'checked' : ''}><span class="text-[12px] text-[var(--color-text)]"><span class="task-title"></span>${task.waitingOn ? `<span class="ml-2 rounded-full bg-[var(--color-warn-soft)] px-1.5 py-0.5 text-[9px] text-[var(--color-warn)]">Waiting on ${escapeHTML(task.waitingOn)}</span>` : ''}${task.owner ? `<span class="block mt-1 text-[10px] on-accent-soft">Owner · ${escapeHTML(task.owner)}</span>` : ''}${task.context ? `<span class="block mt-1 text-[10px] on-accent-soft">${escapeHTML(task.context)}</span>` : ''}${task.repeat ? `<span class="block mt-1 text-[10px] text-[var(--color-primary)]">↻ ${escapeHTML(REPEATS[task.repeat] || task.repeat)}</span>` : ''}${task.done && task.completedAt ? `<span class="block mt-1 text-[10px] on-accent-soft">Completed ${escapeHTML(new Date(task.completedAt).toLocaleDateString())}</span>` : ''}${task.due ? `<span class="block mt-1 text-[10px] ${!task.done && new Date(task.due).getTime() < Date.now() ? 'font-semibold text-[var(--color-danger)]' : 'on-accent-soft'}">${!task.done && new Date(task.due).getTime() < Date.now() ? 'Overdue' : 'Due'} · ${escapeHTML(new Date(task.due).toLocaleString())}</span>` : ''}</span></label>${attachmentMarkup('task', task.id)}<button type="button" class="toggle-task-waiting mt-2 text-[10px] font-semibold text-[var(--color-primary)]">${task.waitingOn ? 'Clear waiting status' : 'Mark waiting on someone'}</button><button type="button" class="set-task-due mt-2 ml-3 text-[10px] font-semibold text-[var(--color-primary)]">${task.due ? 'Change due date' : 'Set a due date'}</button></div><button type="button" class="remove-task shrink-0 text-[10px] on-accent-soft hover:text-red-600" aria-label="Remove task">×</button>`;
+             row.innerHTML = `<div class="min-w-0 flex-1"><label class="flex items-start gap-3 cursor-pointer"><input type="checkbox" class="mt-1 accent-[#176b55]" ${task.done ? 'checked' : ''}><span class="text-[12px] text-[var(--color-text)]"><span class="task-title"></span>${task.waitingOn ? `<span class="ml-2 rounded-full bg-[var(--color-warn-soft)] px-1.5 py-0.5 text-[9px] text-[var(--color-warn)]">Waiting on ${escapeHTML(task.waitingOn)}</span>` : ''}${task.owner ? `<span class="block mt-1 text-[10px] on-accent-soft">Owner · ${escapeHTML(task.owner)}</span>` : ''}${task.context ? `<span class="block mt-1 text-[10px] on-accent-soft">${escapeHTML(task.context)}</span>` : ''}${task.repeat ? `<span class="block mt-1 text-[10px] text-[var(--color-primary)]">↻ ${escapeHTML(REPEATS[task.repeat] || task.repeat)}</span>` : ''}${task.done && task.completedAt ? `<span class="block mt-1 text-[10px] on-accent-soft">Completed ${escapeHTML(new Date(task.completedAt).toLocaleDateString())}</span>` : ''}${task.due ? `<span class="block mt-1 text-[10px] ${!task.done && new Date(task.due).getTime() < Date.now() ? 'font-semibold text-[var(--color-danger)]' : 'on-accent-soft'}">${!task.done && new Date(task.due).getTime() < Date.now() ? 'Overdue' : 'Due'} · ${escapeHTML(new Date(task.due).toLocaleString())}</span>` : ''}</span></label>${attachmentMarkup('task', task.id)}<button type="button" class="toggle-task-waiting mt-2 text-[10px] font-semibold text-[var(--color-primary)]">${task.waitingOn ? 'Clear waiting status' : 'Mark waiting on someone'}</button><button type="button" class="set-task-due mt-2 ml-3 text-[10px] font-semibold text-[var(--color-primary)]">${task.due ? 'Change due date' : 'Set a due date'}</button><span class="ml-3 inline-flex gap-1"><button type="button" class="move-task text-[10px] on-accent-soft" data-direction="-1" aria-label="Move up">↑</button><button type="button" class="move-task text-[10px] on-accent-soft" data-direction="1" aria-label="Move down">↓</button></span></div><button type="button" class="remove-task shrink-0 text-[10px] on-accent-soft hover:text-red-600" aria-label="Remove task">×</button>`;
       $('.task-title', row).textContent = task.text || 'Untitled task';
               if (task.done) $('.task-title', row).classList.add('line-through', 'opacity-60');
        $('input', row).onchange = event => {
@@ -1708,6 +1822,15 @@
          save(); renderTasks(); renderRadar(); renderDecisionConnection(); renderNotificationBadge();
          notify(spawned ? `Task completed. Next one ${spawned.when.toLocaleDateString()}.` : (task.done ? 'Task completed.' : 'Task reopened.'), { action: 'Undo', onAction: applyUndo });
       };
+             $$('.move-task', row).forEach(button => button.onclick = () => {
+         const index = state.tasks.indexOf(task);
+         const next = index + Number(button.dataset.direction);
+         if (index < 0 || next < 0 || next >= state.tasks.length) return;
+         remember('Task order changed');
+         [state.tasks[index], state.tasks[next]] = [state.tasks[next], state.tasks[index]];
+         save();
+         renderTasks();
+       });
              $('.set-task-due', row).onclick = () => {
          const current = task.due ? new Date(task.due) : null;
          const value = current && !Number.isNaN(current.getTime())
@@ -1761,6 +1884,27 @@
          save(); renderTasks(); renderRadar(); renderNotificationBadge();
          notify('Task removed.', { action: 'Undo', onAction: applyUndo });
       };
+      row.draggable = true;
+      row.addEventListener('dragstart', event => {
+        dragTaskId = task.id;
+        row.classList.add('dragging');
+        event.dataTransfer?.setData('text/plain', task.id);
+      });
+      row.addEventListener('dragend', () => { row.classList.remove('dragging'); dragTaskId = null; });
+      row.addEventListener('dragover', event => { event.preventDefault(); row.classList.add('drop-target'); });
+      row.addEventListener('dragleave', () => row.classList.remove('drop-target'));
+      row.addEventListener('drop', event => {
+        event.preventDefault();
+        row.classList.remove('drop-target');
+        const from = state.tasks.findIndex(item => item.id === dragTaskId);
+        const to = state.tasks.findIndex(item => item.id === task.id);
+        if (from < 0 || to < 0 || from === to) return;
+        remember('Task order changed');
+        const [moved] = state.tasks.splice(from, 1);
+        state.tasks.splice(to, 0, moved);
+        save();
+        renderTasks();
+      });
       list.append(row);
     });
   }

@@ -1,5 +1,50 @@
 # Changelog
 
+## 1.10.0 — 29 November 2026
+
+Tenth batch: the small things a daily user notices — recent searches, opening at
+the matched sentence, a duplicate check, templates in the capture sheet, and a
+reorderable list.
+
+### Added
+
+- **Recent searches** under the search box: the last eight queries that returned
+  something, one click to run again, one to forget.
+- **A hit opens at the sentence that matched.** The query travels with the hit, the
+  first occurrence is wrapped and scrolled to — inside a decision entry, or the task
+  row in Today.
+- **A duplicate check** before a decision is logged: `similarity()` (cosine over the
+  folded terms, stop words dropped) compares the title with the ledger, and anything
+  at 60% or above opens *That looks familiar* with the existing entry, a link to it,
+  and *Add it anyway*. A check, not a block.
+- **Meeting templates in the capture sheet**, so a template is a first-class way to
+  start a note rather than something buried in the meeting flow.
+- **Reordering follow-ups**: drag a row, or use its ↑ / ↓ buttons (which is the
+  keyboard path), with undo.
+- **A visual baseline**: `npm run screenshots` writes `docs/screens/manifest.json`,
+  and `npm run screenshots:check` exits non-zero when a view's structure changed.
+
+### Changed — measured, then declined
+
+- **J4, ship only the active theme's CSS**: measured first. The whole stylesheet set
+  is 154 KB raw and **32 KB gzipped**; splitting per theme would save roughly a
+  third of the gzipped bytes on first load, at the cost of a generator, fifteen
+  stylesheets, and a service worker that must precache all of them anyway for
+  offline theme switching — which makes offline worse. Recorded as declined with the
+  numbers rather than done for the sake of the row.
+
+### Fixed
+
+- The first version of the visual baseline hashed PNG bytes and reported every view
+  as changed on an unchanged tree. It hashes the rendered DOM with digits
+  normalised instead, which is stable across runs and platforms and still fails on a
+  real change — verified by changing one label and watching it fail, then reverting.
+
+### Verified
+
+- `node tests/test.mjs` — 90 checks (3 new: similarity, the manifest).
+- `node scripts/smoke.mjs` — 76 checks (3 new: recent searches, templates, reorder).
+
 ## 1.9.0 — 29 November 2026
 
 Ninth batch: the vault has a schema version and a migration path, two tabs can

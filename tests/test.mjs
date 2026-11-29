@@ -875,6 +875,30 @@ test('a merge tolerates a malformed other vault', () => {
   });
 });
 
+/* ---- duplicate detection ---- */
+test('two phrasings of the same decision score high, unrelated ones score low', () => {
+  assert(Search.similarity('Use Okta for SSO', 'Use Okta as the SSO provider') > 0.6, 'a near duplicate scored low');
+  assert(Search.similarity('Use Okta for SSO', 'Move onboarding to a guided checklist') < 0.2, 'unrelated titles scored high');
+  assertEqual(Search.similarity('', 'anything'), 0, 'an empty title scored above zero');
+  assertEqual(Search.similarity('the same words', 'the same words'), 1, 'an identical title did not score 1');
+});
+
+test('similarity ignores stop words, so filler does not inflate a match', () => {
+  const withFiller = Search.similarity('Use Okta for SSO', 'We decided that we will use Okta for the SSO');
+  const withoutFiller = Search.similarity('Use Okta for SSO', 'use Okta SSO');
+  assert(withFiller > 0.5 && withoutFiller > 0.5, 'stop words changed the verdict');
+});
+
+/* ---- visual baseline ---- */
+test('the screenshot manifest records a digest per view', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs', 'screens', 'manifest.json'), 'utf8'));
+  assert(manifest.images && Object.keys(manifest.images).length >= 5, 'fewer than five views recorded');
+  Object.entries(manifest.images).forEach(([name, hash]) => {
+    assert(/^[0-9a-f]{64}$/.test(hash), `${name} is not a sha256 digest`);
+  });
+  assert(/not a pixel diff/i.test(manifest.note || ''), 'the manifest does not say what it measures');
+});
+
 /* ------------------------------------------------------------------ */
 process.stdout.write(`\n${passed} passed, ${failures.length} failed\n`);
 if (failures.length) {

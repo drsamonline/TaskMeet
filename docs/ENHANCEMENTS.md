@@ -39,8 +39,8 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | C2 | Fuzzy matching (trigram) for typos | "securty" found nothing; trigram overlap with a stated correction now does | M | Med | P2 | done |
 | C3 | Date and state filters (`after:`, `before:`, `is:open`, `is:done`) | The vault is date-shaped; the query language was not | S | Low | P2 | done |
 | C4 | Search across attachments' text (extracted at capture) | Evidence inside a PDF is invisible to search | L | High | P3 | open |
-| C5 | Saved searches / pinned queries | Recurring questions ("what did we defer?") are retyped | S | Low | P3 | open |
-| C6 | Result highlighting in the destination view (jump + scroll to match) | Opening a hit lands at the top, not at the sentence | S | Low | P2 | open |
+| C5 | Recent searches under the box, one click to run again | Recurring questions were retyped every time | S | Low | P3 | done |
+| C6 | A hit opens at the sentence that matched, inside the entry or on the task row | Opening a hit landed at the top of the entry | S | Low | P2 | done |
 
 ## D. Capture and extraction (the core mechanic)
 
@@ -48,10 +48,10 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 |---|---|---|---|---|---|---|
 | D1 | Owner and due-date parsing from action lines ("Maya, by Friday") | Extraction found the task but dropped who and when; shipped as `js/action-parse.js` in 1.2.0 | M | Med | P1 | done |
 | D2 | Confidence score per extracted decision with one-click reject | Every extracted decision arrived as Tentative with no way to say otherwise; each candidate now carries its own confidence | S | Low | P1 | done |
-| D3 | Duplicate-decision detection against the existing ledger | The same decision gets logged twice from two meetings | M | Med | P2 | open |
+| D3 | Duplicate-decision check before a decision is logged (warn, do not block) | The same decision was logged twice from two meetings | M | Med | P2 | done |
 | D4 | Paste-from-clipboard button on the capture modal | Every capture started with a manual select-all | S | Low | P1 | done |
 | D5 | Audio memo capture with on-device transcription | Voice notes are how half of a meeting actually gets recorded — but this needs a model and a licence decision | L | High | P3 | open |
-| D6 | Meeting template picker in the capture flow, not buried in settings | Templates exist; nobody finds them | S | Low | P2 | open |
+| D6 | Meeting templates in the capture sheet | Templates existed; nobody found them | S | Low | P2 | done |
 | D7 | Split a long note into decisions + actions in one pass with a review checklist | The review modal shows a flat list today | M | Med | P2 | open |
 
 ## E. Decision ledger
@@ -71,7 +71,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 |---|---|---|---|---|---|---|
 | F1 | Editable due dates and an overdue state | The date input existed on creation only: no way to change it, and a passed date looked like any other | M | Med | P1 | done |
 | F2 | Owner field with a suggestions list from past entries | Owner is typed fresh every time | S | Low | P1 | open |
-| F3 | Drag to reorder the Today list; order persists | Order is insertion order | M | Med | P2 | open |
+| F3 | Reorder follow-ups: drag, or ↑ / ↓ for the keyboard, with undo | Order was insertion order | M | Med | P2 | done |
 | F4 | Recurring tasks (weekly review, monthly check-in) | The app's own cadence is weekly and nothing repeated | M | Med | P2 | done |
 | F5 | Completed-task archive grouped by month with the completion date | Done tasks vanished from view | S | Low | P2 | done |
 | F6 | Waiting-on board (group by person) | `waitingOn` is captured but never grouped | M | Med | P3 | open |
@@ -117,7 +117,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | J1 | Ledger pages at 50 rows instead of rendering the vault as HTML | Every render rebuilt full `innerHTML`; full virtualisation was not needed once it paged | M | Med | P2 | done |
 | J2 | Debounce search input (150 ms) | Every keystroke rebuilt the result list | S | Low | P1 | done |
 | J3 | Budget check: initial payload < 300 KB | Today ~250 KB of assets; nothing guards it | S | Low | P2 | open |
-| J4 | Split theme CSS so only the active theme's rules ship | Six stylesheets load regardless of theme | M | Med | P3 | open |
+| J4 | Ship only the active theme's CSS | Measured and declined: 154 KB raw / 32 KB gzipped in total; splitting saves about a third of the gzipped bytes and makes offline theme switching worse, since the worker would precache all fifteen | M | Med | P3 | declined |
 | J5 | Lighthouse run in CI (performance + a11y + best practices) | No page-quality signal today | M | Med | P2 | open |
 
 ## K. Design and theming
@@ -149,7 +149,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 |---|---|---|---|---|---|---|
 | M1 | Unit tests for `app.js` pure helpers (ID allocation, reminder scheduling, filters) | The helpers moved to `js/format.js` and are covered; reminder scheduling and filters are still untested | M | Med | P1 | done |
 | M2 | Test the vault migration path (`daydoc-preview-v2` → `taskmeet-vault-v1`) | Migration was untested and touched user data; logic moved to `js/vault.js` and covered | S | Low | P1 | done |
-| M3 | Visual-regression baseline (percy-style or pixel diff of committed screenshots) | Screenshots are one-shot artefacts | M | Med | P3 | open |
+| M3 | Visual baseline: `npm run screenshots:check` compares a DOM digest per view | Screenshots were one-shot artefacts. A PNG hash was unstable, so the baseline is the rendered structure with digits normalised | M | Med | P3 | done |
 | M4 | Coverage report and a floor | No coverage number exists | S | Low | P2 | open |
 | M5 | Run the smoke suite on a real mobile emulation profile (Pixel + iPhone) | Only Chromium desktop and one 390 px viewport were covered | S | Low | P2 | done |
 | M6 | Keep the browser job from hanging: per-call timeouts on every evaluate | Two CI rounds were lost to a protocol timeout. Now a watchdog names the last completed step | S | Low | P1 | done |
@@ -196,6 +196,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | **Total** | **98** |
 | Blocked on a human | 3 (I8 screen reader, O1 Pages, O2 repo metadata) |
 | Cancelled | 1 (O3 second host — GitHub Pages only) |
-| Done | 56 (A0, A1, A2, A3, A4, A7, B6, C1, C2, C3, D1, D2, D4, E1, E2, E3, E4, E5, E6, F1, F4, F5, G1, G2, G3, G4, H2, H3, H4, I1, I2, I3, I4, I5, I6, I7, J1, J2, K2, K8, L2, L3, M1, M2, M5, M6, N1, N2, N3, N5, N6, O5, O6) |
+| Declined with evidence | 1 (J4 theme CSS split — measured at 32 KB gzipped total) |
+| Done | 61 (A0, A1, A2, A3, A4, A7, B6, C1, C2, C3, C5, C6, D1, D2, D3, D4, D6, E1, E2, E3, E4, E5, E6, F1, F3, F4, F5, G1, G2, G3, G4, H2, H3, H4, I1, I2, I3, I4, I5, I6, I7, J1, J2, K2, K8, L2, L3, M1, M2, M3, M5, M6, N1, N2, N3, N5, N6, O5, O6) |
 
 Counted from this file, not estimated: every row whose first cell matches `[A-P]<n>`. Re-run the count after editing.

@@ -359,12 +359,26 @@
     return `${start > 0 ? '…' : ''}${html}${source.length > start + 190 ? '…' : ''}`;
   }
 
+  // How alike are two sentences? Used to catch the same decision being logged twice.
+  // Cosine over the folded term sets, with the stop words dropped: cheap, symmetric,
+  // and good enough to warn without blocking.
+  function similarity(a, b) {
+    const setOf = text => new Set(tokenize(text).map(item => item.term));
+    const left = setOf(a);
+    const right = setOf(b);
+    if (!left.size || !right.size) return 0;
+    let shared = 0;
+    left.forEach(term => { if (right.has(term)) shared += 1; });
+    return Number((shared / Math.sqrt(left.size * right.size)).toFixed(3));
+  }
+
   window.TaskMeetSearch = {
     build: state => new Index(documentsFrom(state)),
     tokenize: text => tokenize(text).map(item => item.term),
     parseQuery,
     escapeHTML,
     snippetFor,
+    similarity,
     Index
   };
 })();

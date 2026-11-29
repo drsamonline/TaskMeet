@@ -810,6 +810,29 @@ body[data-mood] #modalPanel [class*="text-[#a1"] {
   color: color-mix(in srgb, var(--color-muted) 55%, var(--color-text)) !important;
 }
 
+/* A search hit opens at the sentence that matched. */
+mark.search-flash {
+  background: color-mix(in srgb, var(--color-warn) 30%, transparent);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 1px;
+}
+
+.search-flash-row {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+/* Dragging a follow-up to reorder it. */
+#taskList > div.dragging {
+  opacity: .55;
+}
+
+#taskList > div.drop-target {
+  box-shadow: inset 0 2px 0 var(--color-primary);
+}
+
 /* A heading is focused programmatically when the view changes, so a screen reader
    announces where you are. It is not a control: it does not get a focus ring. */
 [tabindex="-1"]:focus {

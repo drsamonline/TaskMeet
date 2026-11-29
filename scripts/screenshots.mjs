@@ -10,6 +10,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
 
@@ -17,6 +18,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DOCS = path.join(ROOT, 'docs');
 const OUT = path.join(DOCS, 'screens');
 const EXECUTABLE = process.env.PUPPETEER_EXECUTABLE_PATH || 'chromium';
+const CHECK = process.argv.includes('--check');
+const MANIFEST = path.join(OUT, 'manifest.json');
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -58,7 +61,10 @@ const server = http.createServer((request, response) => {
   });
 });
 
-fs.rmSync(OUT, { recursive: true, force: true });
+const previous = fs.existsSync(MANIFEST) ? JSON.parse(fs.readFileSync(MANIFEST, 'utf8')) : null;
+if (!CHECK) {
+  fs.rmSync(OUT, { recursive: true, force: true });
+}
 fs.mkdirSync(OUT, { recursive: true });
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const base = `http://127.0.0.1:${server.address().port}/play/`;
@@ -66,13 +72,39 @@ process.stdout.write(`serving ${DOCS} at ${base}\n`);
 
 const browser = await puppeteer.launch({ executablePath: EXECUTABLE, headless: 'new', args: ['--no-sandbox', '--disable-dev-shm-usage'] });
 
+// A pixel hash of a PNG is not stable: the encoder, the font rasteriser and the
+// platform all differ between runs, so the first version of this reported "changed"
+// for every view on an unchanged tree. The baseline is a digest of the rendered DOM
+// with digits normalised, which is stable across runs and platforms and still fails
+// when the layout, the classes or the copy change.
+const hashes = {};
+const digest = text => crypto.createHash('sha256').update(text).digest('hex');
+
 const shoot = async (page, name) => {
-  const file = path.join(OUT, `${name}.png`);
+  const file = CHECK ? path.join(OUT, `.${name}.check.png`) : path.join(OUT, `${name}.png`);
   // A toast from boot would sit in the corner of every frame.
   await page.evaluate(() => document.querySelector('#toast')?.classList.add('hidden'));
   await new Promise(resolve => setTimeout(resolve, 150));
   await page.screenshot({ path: file, captureBeyondViewport: false });
-  process.stdout.write(`  ${path.relative(ROOT, file)}\n`);
+  const structure = await page.evaluate(() => {
+    const root = document.querySelector('main') || document.body;
+    const html = root.innerHTML
+      .replace(/<mark[^>]*class="search-flash"[^>]*>([\s\S]*?)<\/mark>/g, '$1')
+      .replace(/\d+/g, '#')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return html;
+  });
+  hashes[name] = digest(structure);
+  if (CHECK) {
+    const before = previous?.images?.[name] || null;
+    const same = before === hashes[name];
+    process.stdout.write(`  ${same ? 'same' : 'CHANGED'}  ${name}\n`);
+    fs.rmSync(file, { force: true });
+    if (!same) process.exitCode = 1;
+  } else {
+    process.stdout.write(`  ${path.relative(ROOT, file)}\n`);
+  }
 };
 
 try {
@@ -110,4 +142,20 @@ try {
 } finally {
   await browser.close();
   server.close();
+}
+
+if (CHECK) {
+  if (!previous) {
+    process.stdout.write('\nNo manifest yet — run `npm run screenshots` once to record one.\n');
+    process.exit(1);
+  }
+  const changed = Object.keys(hashes).filter(name => previous.images?.[name] !== hashes[name]);
+  process.stdout.write(changed.length ? `\n${changed.length} view(s) changed: ${changed.join(', ')}\n` : '\nNo visual change.\n');
+} else {
+  fs.writeFileSync(MANIFEST, `${JSON.stringify({
+    note: 'A digest of the rendered DOM per view (digits normalised), written by npm run screenshots. Compare with npm run screenshots:check. It is not a pixel diff: PNG bytes differ per platform and per run.',
+    capturedAt: new Date().toISOString(),
+    images: hashes
+  }, null, 2)}\n`, 'utf8');
+  process.stdout.write(`\n  ${path.relative(ROOT, MANIFEST)} (${Object.keys(hashes).length} hashes)\n`);
 }
