@@ -37,7 +37,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 |---|---|---|---|---|---|---|
 | C1 | Persist the index to IndexedDB instead of rebuilding per save | Measured: ~100 ms at 300 records, ~1.3 s at 6,000. Now serialised and fingerprinted; shipped in 1.3.0 | M | Med | P2 | done |
 | C2 | Fuzzy matching (trigram) for typos | "securty" found nothing; trigram overlap with a stated correction now does | M | Med | P2 | done |
-| C3 | Date filters (`after:2026-03-01`, `before:`, `is:open`) | The vault is date-shaped; the query language is not | S | Low | P2 | open |
+| C3 | Date and state filters (`after:`, `before:`, `is:open`, `is:done`) | The vault is date-shaped; the query language was not | S | Low | P2 | done |
 | C4 | Search across attachments' text (extracted at capture) | Evidence inside a PDF is invisible to search | L | High | P3 | open |
 | C5 | Saved searches / pinned queries | Recurring questions ("what did we defer?") are retyped | S | Low | P3 | open |
 | C6 | Result highlighting in the destination view (jump + scroll to match) | Opening a hit lands at the top, not at the sentence | S | Low | P2 | open |
@@ -82,8 +82,8 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 |---|---|---|---|---|---|---|
 | G1 | Reminder snooze (15 m / 1 h / tomorrow) | The only options were fire or dismiss | S | Low | P1 | done |
 | G2 | Import `.ics` back into reminders (round trip) | Export existed; the return path did not | M | Med | P2 | done |
-| G3 | Time-zone-correct all-day review dates in export | `VALUE=DATE` is emitted from local time without a TZID note | S | Low | P2 | open |
-| G4 | Notification action buttons ("Done", "Snooze") via the Notification API | Actions are in-app only | M | Med | P3 | open |
+| G3 | Time-zone-correct all-day review dates in export | `X-WR-TIMEZONE` said UTC while the dates were local; it now names the resolved zone | S | Low | P2 | done |
+| G4 | Notification action buttons ("Mark done", "Snooze 1 hour") via the service worker | Actions were in-app only; they now travel with the notification and route back | M | Med | P3 | done |
 | G5 | Reminder templates tied to a decision's review cadence | Review dates are manual | S | Low | P3 | open |
 
 ## H. Export, import and portability
@@ -139,7 +139,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | K8 | Replace the inline hex utilities with tokens | 301 hex utilities became tokens in 1.4.0 and the bridge was deleted; text on the accent surface got its own label token | M | Med | P1 | done |
 | L1 | Optional passphrase encryption of the vault (WebCrypto AES-GCM) | Anyone with the browser profile can read notes | L | High | P2 | open |
 | L2 | CSP meta tag (`default-src 'self'`) | No defence-in-depth against a missed escape | S | Med | P1 | done |
-| L3 | `Referrer-Policy` and `X-Content-Type-Options` meta tags | Same reason | S | Low | P2 | open |
+| L3 | `Referrer-Policy` via a meta tag; `X-Content-Type-Options` documented as a host header | A meta tag cannot set nosniff, so the page asks for no referrer and the rest is stated plainly | S | Low | P2 | done |
 | L4 | Fuzz the `escapeHTML` paths and snippet renderer | XSS is the main remaining code-level risk | M | Low | P2 | open |
 | L5 | Document the threat model in SECURITY.md (done) and test its claims | Claims are cheap; a test is not | S | Low | P3 | open |
 
@@ -196,6 +196,6 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | **Total** | **98** |
 | Blocked on a human | 3 (I8 screen reader, O1 Pages, O2 repo metadata) |
 | Cancelled | 1 (O3 second host — GitHub Pages only) |
-| Done | 46 (A0, A1, A2, A3, A4, B6, C1, C2, D1, D2, D4, E1, E2, E3, E4, E5, E6, F1, F4, G1, G2, H2, H3, H4, I1, I2, I3, I4, I5, I6, I7, J1, J2, K2, K8, L2, M1, M2, M5, M6, N1, N2, N3, N5, O5) |
+| Done | 50 (A0, A1, A2, A3, A4, B6, C1, C2, C3, D1, D2, D4, E1, E2, E3, E4, E5, E6, F1, F4, G1, G2, G3, G4, H2, H3, H4, I1, I2, I3, I4, I5, I6, I7, J1, J2, K2, K8, L2, L3, M1, M2, M5, M6, N1, N2, N3, N5, O5) |
 
 Counted from this file, not estimated: every row whose first cell matches `[A-P]<n>`. Re-run the count after editing.

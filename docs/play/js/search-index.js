@@ -58,7 +58,16 @@
     const terms = [];
     const phrases = [];
     const types = [];
+    const filters = { after: '', before: '', state: '' };
     let rest = String(query || '');
+    rest = rest.replace(/\b(after|before):(\d{4}-\d{2}-\d{2})\b/gi, (_, key, value) => {
+      filters[key.toLowerCase()] = value;
+      return ' ';
+    });
+    rest = rest.replace(/\bis:(open|done)\b/gi, (_, value) => {
+      filters.state = value.toLowerCase();
+      return ' ';
+    });
     rest = rest.replace(/(\w+):"([^"]*)"/g, (_, key, value) => {
       if (key.toLowerCase() === 'type' && TYPE_ALIASES[value.toLowerCase()]) types.push(TYPE_ALIASES[value.toLowerCase()]);
       return ' ';
@@ -78,7 +87,7 @@
       const words = tokenize(prefix ? token.slice(0, -1) : token);
       words.forEach(word => terms.push({ term: word.term, raw: word.raw, prefix }));
     });
-    return { terms, phrases, types: [...new Set(types)] };
+    return { terms, phrases, types: [...new Set(types)], filters };
   }
 
   function documentsFrom(state) {
@@ -237,7 +246,7 @@
 
     search(query, options = {}) {
       const limit = options.limit || 20;
-      const { terms, phrases, types } = parseQuery(query);
+      const { terms, phrases, types, filters } = parseQuery(query);
       if (!terms.length && !phrases.length) return [];
       const total = this.docs.length || 1;
       const scores = new Map();
@@ -285,10 +294,32 @@
       }
 
       const wanted = types.length ? types : null;
+      const day = doc => {
+        const raw = String(doc.date || '');
+        const iso = raw.match(/^\d{4}-\d{2}-\d{2}/);
+        if (iso) return iso[0];
+        const parsed = new Date(raw);
+        return Number.isNaN(parsed.getTime()) ? '' : parsed.toISOString().slice(0, 10);
+      };
       const results = [];
       scores.forEach((score, docIndex) => {
         const doc = this.docs[docIndex];
         if (wanted && !wanted.includes(doc.type)) return;
+        // after:/before: compare calendar days; a record with no readable date
+        // cannot satisfy either, so it drops out rather than being assumed recent.
+        if (filters.after || filters.before) {
+          const date = day(doc);
+          if (!date) return;
+          if (filters.after && date < filters.after) return;
+          if (filters.before && date > filters.before) return;
+        }
+        if (filters.state) {
+          const open = doc.type === 'task' || doc.type === 'reminder'
+            ? !/\bdone\b/.test(String(doc.fields?.meta || ''))
+            : !/\bsuperseded\b/i.test(String(doc.fields?.meta || ''));
+          if (filters.state === 'open' && !open) return;
+          if (filters.state === 'done' && open) return;
+        }
         results.push({
           type: doc.type,
           index: doc.index,

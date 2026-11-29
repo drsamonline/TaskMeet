@@ -104,6 +104,14 @@
     return events.sort((a, b) => a.start - b.start);
   }
 
+  function localZone() {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    } catch (_) {
+      return 'UTC';
+    }
+  }
+
   function build(state) {
     const events = eventsFrom(state);
     const now = new Date();
@@ -114,7 +122,10 @@
       'CALSCALE:GREGORIAN',
       'METHOD:PUBLISH',
       `X-WR-CALNAME:${escapeText('TaskMeet')}`,
-      'X-WR-TIMEZONE:UTC'
+      // Timed reminders are written in UTC (the trailing Z), which every client
+      // reads correctly. All-day entries are a calendar date in the zone named
+      // here, so a review date does not shift by a day when it is imported.
+      `X-WR-TIMEZONE:${escapeText(localZone())}`
     ];
     events.forEach(event => {
       lines.push('BEGIN:VEVENT');
@@ -197,5 +208,5 @@
     return Number.isNaN(date.getTime()) ? null : date;
   }
 
-  window.TaskMeetICS = { build, eventsFrom, escapeText, fold, parse, parseDate, unfold };
+  window.TaskMeetICS = { build, eventsFrom, escapeText, fold, parse, parseDate, unfold, localZone };
 })();

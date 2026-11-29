@@ -160,6 +160,14 @@ test('manifest icons exist and are real PNGs of the declared size', () => {
   assert(maskable.length > 0, 'no maskable icon: Android will letterbox the icon on the home screen');
 });
 
+test('both pages ask the browser to send no referrer', () => {
+  const app = read('index.html');
+  const landing = fs.readFileSync(path.join(ROOT, 'docs', 'index.html'), 'utf8');
+  [app, landing].forEach((source, position) => {
+    assert(/<meta name="referrer" content="no-referrer">/.test(source), `page ${position} has no referrer policy`);
+  });
+});
+
 test('both pages declare a content security policy that forbids other origins', () => {
   const app = read('index.html');
   const landing = fs.readFileSync(path.join(ROOT, 'docs', 'index.html'), 'utf8');
@@ -730,6 +738,55 @@ test('exported text survives a round trip through the parser', () => {
 test('a file with no events parses to nothing rather than throwing', () => {
   assertEqual(ICS.parse('BEGIN:VCALENDAR\r\nEND:VCALENDAR').length, 0, 'empty calendar');
   assertEqual(ICS.parse('').length, 0, 'empty string');
+});
+
+/* ---- search filters ---- */
+test('after: and before: bound the results by calendar day', () => {
+  const scoped = Search.build({
+    decisions: [
+      ['DR-1', 'Okta decision', 'Accepted', '2026-03-10', 'sync', 'security review', {}],
+      ['DR-2', 'Older decision', 'Superseded', '2025-01-02', 'sync', 'security review', {}]
+    ],
+    inbox: [], tasks: [], reminders: []
+  });
+  assertEqual(scoped.search('security after:2026-02-01').map(hit => hit.title), ['Okta decision'], 'after');
+  assertEqual(scoped.search('security before:2025-06-01').map(hit => hit.title), ['Older decision'], 'before');
+  assertEqual(scoped.search('security after:2020-01-01 before:2025-06-01').map(hit => hit.title), ['Older decision'], 'both bounds');
+});
+
+test('is:open and is:done split by state', () => {
+  const scoped = Search.build({
+    decisions: [['DR-1', 'Live decision', 'Accepted', '2026-03-10', 'sync', 'security review', {}], ['DR-2', 'Dead decision', 'Superseded', '2026-03-10', 'sync', 'security review', {}]],
+    inbox: [],
+    tasks: [{ id: 't1', text: 'security review open', done: false }, { id: 't2', text: 'security review closed', done: true }],
+    reminders: []
+  });
+  const open = scoped.search('security is:open').map(hit => `${hit.type}:${hit.title}`);
+  const done = scoped.search('security is:done').map(hit => `${hit.type}:${hit.title}`);
+  assert(open.includes('task:security review open') && !open.includes('task:security review closed'), 'open');
+  assert(done.includes('task:security review closed') && !done.includes('task:security review open'), 'done');
+  assert(open.includes('decision:Live decision') && done.includes('decision:Dead decision'), 'decisions by status');
+});
+
+test('a date filter on a record with no date drops it', () => {
+  const scoped = Search.build({ decisions: [], inbox: [{ id: 'n', text: 'security review undated', type: 'Note' }], tasks: [], reminders: [] });
+  assertEqual(scoped.search('security after:2020-01-01').length, 0, 'an undated note passed a date filter');
+  assert(scoped.search('security').length === 1, 'the note is still findable without the filter');
+});
+
+test('the filters do not break a plain query', () => {
+  assert(index.search('security review').length > 0, 'plain query');
+  assertEqual(Search.parseQuery('security after:2026-02-01 is:open').filters.after, '2026-02-01', 'after parsed');
+  assertEqual(Search.parseQuery('security after:2026-02-01 is:open').filters.state, 'open', 'state parsed');
+});
+
+/* ---- calendar zone ---- */
+test('the calendar names the zone its all-day dates are written in', () => {
+  const text = ICS.build({ reminders: [{ id: 1, text: 'x', due: '2026-12-05T09:30:00.000Z', done: false }], decisions: [], tasks: [] }).text;
+  const match = text.match(/X-WR-TIMEZONE:(.+)/);
+  assert(match, 'no X-WR-TIMEZONE line');
+  assert(match[1].trim() !== '', 'the zone line is empty');
+  assert(ICS.localZone().length > 0, 'localZone returned nothing');
 });
 
 /* ------------------------------------------------------------------ */

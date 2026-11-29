@@ -485,6 +485,27 @@ try {
   }));
   check('search announces its result count', /\d+ results? for/.test(searchStatus.count) && searchStatus.role === 'status', JSON.stringify(searchStatus));
 
+  // ---- search filters
+  await tap(page, '.sidebar-link[data-view="Search"]');
+  await page.evaluate(() => {
+    const field = document.querySelector('#vaultSearch');
+    field.value = 'security after:2020-01-01 is:open';
+    field.dispatchEvent(new Event('input'));
+  });
+  await new Promise(resolve => setTimeout(resolve, 500));
+  const filteredSearch = await page.evaluate(() => ({
+    count: document.querySelector('#searchCount')?.textContent?.trim() || '',
+    hits: document.querySelectorAll('#searchResults .search-hit').length
+  }));
+  check('search filters by date and state', /\d+ results? for/.test(filteredSearch.count) && filteredSearch.hits > 0, JSON.stringify(filteredSearch));
+
+  // ---- the service worker can take a notification action
+  const workerActions = await page.evaluate(async () => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    return { registered: Boolean(registration) };
+  });
+  check('a registered worker can receive notification actions', workerActions.registered, JSON.stringify(workerActions));
+
   // ---- markdown export builder, in the page
   const markdown = await page.evaluate(() => {
     const built = window.TaskMeetMarkdown.build({

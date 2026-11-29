@@ -11,7 +11,7 @@
  */
 'use strict';
 
-const CACHE = 'taskmeet-v9';
+const CACHE = 'taskmeet-v10';
 const SHELL = 'index.html';
 
 const ASSETS = [
@@ -86,6 +86,24 @@ async function fromCacheThenNetwork(request) {
   const response = await network;
   return response || new Response('Offline and not cached.', { status: 504, headers: { 'Content-Type': 'text/plain' } });
 }
+
+// A notification the person taps, or one of its action buttons, comes back here.
+// The app is focused if a window is already open, and told what was pressed.
+self.addEventListener('notificationclick', event => {
+  const action = event.action || 'open';
+  const data = event.notification.data || {};
+  event.notification.close();
+  event.waitUntil((async () => {
+    const windows = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const open = windows.find(client => client.url.includes('/play/')) || windows[0];
+    if (open) {
+      open.postMessage({ type: 'notification-action', action, data });
+      await open.focus();
+      return;
+    }
+    await clients.openWindow('./?action=reminders');
+  })());
+});
 
 self.addEventListener('fetch', event => {
   const { request } = event;

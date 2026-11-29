@@ -4,7 +4,7 @@ The pending page. Every row is a claim with the command that proves it. Run the 
 
 Repo: <https://github.com/drsamonline/TaskMeet> · App: `docs/play/` · Landing: `docs/index.html` · Release: [v1.0.0](https://github.com/drsamonline/TaskMeet/releases/tag/v1.0.0)
 
-_Updated: 29 November 2026 · release 1.7.0 · 79 tracked files_
+_Updated: 29 November 2026 · release 1.8.0 · 80 tracked files_
 
 ## 1. Done
 
@@ -75,6 +75,10 @@ _Updated: 29 November 2026 · release 1.7.0 · 79 tracked files_
 | 63 | Backup can carry attachment files (.zip) and restore them | `downloadVaultBackup()` / `restoreFromZip()`; checkbox in Settings | done |
 | 64 | Screenshot set per view | `npm run screenshots` → 7 files in `docs/screens/` | done |
 | 65 | CONTRIBUTING, PR template, two issue forms | `.github/` and `CONTRIBUTING.md` | done |
+| 66 | Search filters: `after:`, `before:`, `is:open`, `is:done` | unit → 4 filter assertions; smoke → `search filters by date and state` | done |
+| 67 | `.ics` names the real time zone | unit → `the calendar names the zone its all-day dates are written in` | done |
+| 68 | Notification action buttons through the service worker | `sw.js` `notificationclick`; `?action=reminders` deep link | done |
+| 69 | `referrer` meta on both pages | unit → `both pages ask the browser to send no referrer` | done |
 
 ## 2. Left — blocked on a human or a credential
 

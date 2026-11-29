@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.8.0 — 29 November 2026
+
+Eighth batch: search gained a query language for dates and state, the calendar says
+which zone it is written in, notifications can be answered without opening the app,
+and both pages ask for no referrer.
+
+### Added
+
+- **Date and state filters in search**: `after:2026-02-01`, `before:2026-12-31`,
+  `is:open`, `is:done`, alone or combined with terms, phrases, prefixes and
+  `type:`. A record with no readable date cannot satisfy a date filter, so it drops
+  out instead of being assumed recent.
+- **Notification action buttons.** Reminders are shown by the service worker, which
+  is the only way to attach *Mark done* and *Snooze 1 hour*; the worker routes the
+  click back to an open window, or opens the app at the reminders sheet if none is
+  open. The old constructor path stays as the fallback.
+- `?action=reminders` opens the reminders sheet, for the case where the worker has
+  to start a fresh window.
+
+### Changed
+
+- `X-WR-TIMEZONE` names the actual zone (`Intl` resolved) instead of a hard-coded
+  `UTC`. Timed reminders were already UTC with a trailing `Z`; the all-day review
+  dates are calendar dates in that zone, and now say so.
+- Both pages send `<meta name="referrer" content="no-referrer">`.
+  `X-Content-Type-Options` is a response header and cannot be set from a meta tag —
+  the host sends it — so it is noted rather than pretended.
+
+### Verified
+
+- `node tests/test.mjs` — 77 checks (6 new: date/state filters, zone line, referrer).
+- `node scripts/smoke.mjs` — 72 checks (2 new: a filtered query, the worker).
+
 ## 1.7.0 — 29 November 2026
 
 Seventh batch: the ledger became usable at scale, a backup can carry the files,

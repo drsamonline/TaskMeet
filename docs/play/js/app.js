@@ -343,6 +343,7 @@
       if (link) { link.click(); handled = true; }
     }
     if (action === 'capture') { capture(); handled = true; }
+    if (action === 'reminders') { showNotifications(); handled = true; }
     if (handled && window.history?.replaceState) {
       window.history.replaceState(null, '', window.location.pathname);
     }
@@ -398,8 +399,23 @@
       toastTimer = setTimeout(() => toast.classList.add('hidden'), 4500);
     }
     if (options.system && state.notificationsEnabled && 'Notification' in window && Notification.permission === 'granted') {
-      new Notification(options.title || 'Note reminder', {
-        body: message
+      const title = options.title || 'TaskMeet reminder';
+      const data = { reminderId: options.reminderId || null, text: message };
+      // Actions are only available on a notification shown by the service worker;
+      // the constructor cannot carry them. Fall back when there is no worker.
+      const viaWorker = navigator.serviceWorker?.ready
+        ? navigator.serviceWorker.ready.then(registration => registration.showNotification(title, {
+            body: message,
+            tag: data.reminderId ? `reminder-${data.reminderId}` : undefined,
+            data,
+            actions: [
+              { action: 'done', title: 'Mark done' },
+              { action: 'snooze', title: 'Snooze 1 hour' }
+            ]
+          })).then(() => true)
+        : Promise.resolve(false);
+      viaWorker.catch(() => {}).then(shown => {
+        if (!shown) new Notification(title, { body: message });
       });
     }
   }
@@ -2130,7 +2146,8 @@
         changed = true;
         notify(reminder.text, {
           system: true,
-          title: 'Note reminder'
+          title: 'TaskMeet reminder',
+          reminderId: reminder.id
         });
       }
     });
@@ -2154,6 +2171,34 @@
   renderNotificationBadge();
   if (state.plan && $('#planInput')) $('#planInput').value = state.plan;
   checkReminders();
+  // A notification action button, routed back from the service worker.
+  navigator.serviceWorker?.addEventListener('message', event => {
+    const payload = event.data || {};
+    if (payload.type !== 'notification-action') return;
+    const reminder = (state.reminders || []).find(item => Number(item.id) === Number(payload.data?.reminderId));
+    if (!reminder) {
+      notify('That reminder is no longer here.');
+      return;
+    }
+    if (payload.action === 'done') {
+      remember('Reminder marked done from a notification');
+      reminder.done = true;
+      save();
+      renderNotificationBadge();
+      notify('Reminder marked done.', { action: 'Undo', onAction: applyUndo });
+      return;
+    }
+    if (payload.action === 'snooze') {
+      remember('Reminder snoozed from a notification');
+      reminder.due = new Date(Date.now() + 60 * 60_000).toISOString();
+      reminder.done = false;
+      reminder.notified = false;
+      save();
+      scheduleReminderCheck();
+      renderNotificationBadge();
+      notify(`Snoozed to ${new Date(reminder.due).toLocaleString()}.`, { action: 'Undo', onAction: applyUndo });
+    }
+  });
   document.addEventListener('taskmeet-offline-ready', () => notify('Saved on this device. TaskMeet now opens offline.'));
   // Two tabs, one vault: never merge silently. Say what happened and let the
   // person choose which copy to keep.
