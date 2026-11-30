@@ -24,16 +24,22 @@ const APP = path.join(ROOT, 'docs', 'play');
 let passed = 0;
 const failures = [];
 
-// Awaits the body, so a test can exercise the async crypto path.
-async function test(name, fn) {
-  try {
-    await fn();
-    passed += 1;
-    process.stdout.write(`  ok   ${name}\n`);
-  } catch (error) {
-    failures.push({ name, error });
-    process.stdout.write(`  FAIL ${name}\n       ${error.message}\n`);
-  }
+// Awaits the body, so a test can exercise the async crypto path. Each call is kept so
+// the summary can wait for every body: `await` defers completion by a microtask, and
+// without this the summary printed in the middle of the run.
+const pending = [];
+
+function test(name, fn) {
+  pending.push((async () => {
+    try {
+      await fn();
+      passed += 1;
+      process.stdout.write(`  ok   ${name}\n`);
+    } catch (error) {
+      failures.push({ name, error });
+      process.stdout.write(`  FAIL ${name}\n       ${error.message}\n`);
+    }
+  })());
 }
 
 function assert(condition, message) {
@@ -52,7 +58,7 @@ const exists = (...parts) => fs.existsSync(path.join(APP, ...parts));
 /* ------------------------------------------------------------------ *
  * 1. Integrity
  * ------------------------------------------------------------------ */
-process.stdout.write('\nintegrity\n');
+fs.writeSync(1, '\nintegrity\n');
 
 const html = read('index.html');
 
@@ -215,7 +221,7 @@ test('the app shell keeps a readable build stamp', () => {
 /* ------------------------------------------------------------------ *
  * 2. Behaviour — load the browser modules into a fake window
  * ------------------------------------------------------------------ */
-process.stdout.write('\nbehaviour\n');
+fs.writeSync(1, '\nbehaviour\n');
 
 // The modules are plain IIFEs that publish onto `window`, so they can be imported as
 // ES modules with a `window` on globalThis. Doing it this way (rather than compiling
@@ -1094,7 +1100,8 @@ test('attachment text is searchable and points at its owner', () => {
 });
 
 /* ------------------------------------------------------------------ */
-process.stdout.write(`\n${passed} passed, ${failures.length} failed\n`);
+await Promise.all(pending);
+fs.writeSync(1, `\n${passed} passed, ${failures.length} failed\n`);
 if (failures.length) {
   failures.forEach(failure => process.stdout.write(`  - ${failure.name}\n`));
   process.exit(1);

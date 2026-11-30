@@ -22,6 +22,13 @@ parser.
   filename, and the backlog records the gap as C7 rather than the feature pretending to
   cover them.
 
+### Fixed
+
+- **The test summary printed in the middle of the run.** `test()` awaits its body, and
+  an `await` defers completion by a microtask, so the summary raced ahead of tests it
+  had not run yet — a green run looked truncated. Every body is collected and awaited
+  before the summary now.
+
 ### Verified
 
 - `node tests/test.mjs` — 109 checks, including three for extraction (which formats
