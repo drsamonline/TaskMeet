@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.23.0 — 30 November 2026
+
+A component install can no longer half-finish, and the worker was caching half a file.
+
+### Changed
+
+- **Resumable installs.** Bytes already received are kept under a `.part` key and the
+  next attempt continues with a `Range` request instead of starting a 75 MB download
+  again. A server that ignores `Range` is detected (it answers 200) and the install
+  restarts cleanly. The finished component is only written once its digest passes, so an
+  interrupted install is never mistaken for a working one.
+- **Room is checked before the download**, not during it: `navigator.storage.estimate`
+  must show the size plus a fifth spare, or the install refuses with the numbers.
+- **Progress carries speed and time remaining**, and the partial is saved every half
+  second so a dropped tab can resume where it stopped.
+
+### Fixed
+
+- **The service worker cached partial responses.** It treated any `ok` response as
+  cacheable, and 206 is `ok` — so a slice could later be served as the whole component.
+  Worse, the Cache API matches on URL alone, so a ranged response and a full one collided
+  under the same key. It now refuses to cache a 206 and passes any request carrying a
+  `Range` header straight to the network.
+
+### Verified
+
+- `node tests/test.mjs` — 134 checks, including the worker rule and the install's
+  construction (range request, 206 detection, digest before caching, partial cleanup).
+- `node scripts/smoke-extra.mjs` — 8 checks, including a real lifecycle against a
+  Range-capable server: a 300 KB component installed with 10 progress ticks, a genuine
+  half-download resumed from 153,600 bytes, the `.part` key removed afterwards, and a
+  wrong digest refused.
+- `node scripts/smoke.mjs` — 75 checks.
+
 ## 1.22.1 — 30 November 2026
 
 The packaging pipelines were brought up, and both now build.

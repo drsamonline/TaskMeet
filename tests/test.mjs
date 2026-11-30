@@ -1330,6 +1330,52 @@ test('the summary counts what a reader needs, and the filter narrows it', () => 
   assertEqual(Ledger.rows(ledger, { status: 'all' }).length, 3, 'no filter');
 });
 
+/* ---- a component install that cannot half-finish ---- */
+test('speed and time-remaining read like a person wrote them', () => {
+  assertEqual(Components.formatRate(1024 * 1024 * 3), '3.0 MB/s', 'a rate of 3 MB/s');
+  assertEqual(Components.formatRate(0), '', 'no rate');
+  assertEqual(Components.formatRate(NaN), '', 'a broken rate');
+  assertEqual(Components.formatEta(9), '9s left', 'nine seconds');
+  assertEqual(Components.formatEta(75), '1m 15s left', 'a minute and a quarter');
+  assertEqual(Components.formatEta(0), '', 'no time');
+});
+
+test('a partial download has its own key, next to the component', () => {
+  const url = 'https://example.test/components/x.bin';
+  assertEqual(Components.partKey(url), 'https://example.test/components/x.bin.part', 'the part key is wrong');
+  assert(Components.partKey(url) !== url, 'a partial would overwrite the finished component');
+});
+
+test('the install refuses before downloading when there is no room', async () => {
+  // Node has no navigator, so the module's own global is stubbed for this check.
+  const had = Object.prototype.hasOwnProperty.call(globalThis, 'navigator');
+  const original = globalThis.navigator;
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { storage: { estimate: async () => ({ quota: 100, usage: 0 }) } } });
+  try {
+    const room = await Components.roomFor(75 * 1024 * 1024);
+    assertEqual(room.ok, false, 'a 75 MB install was accepted with 100 bytes free');
+    assert(room.needed > 75 * 1024 * 1024, 'the needed figure has no headroom');
+  } finally {
+    if (had) Object.defineProperty(globalThis, 'navigator', { configurable: true, value: original });
+    else delete globalThis.navigator;
+  }
+});
+
+test('the worker never caches a partial response or intercepts a ranged request', () => {
+  const worker = read('sw.js');
+  assert(/response\.status !== 206/.test(worker), 'a 206 response could be cached as a whole file');
+  assert(/request\.headers\.has\('range'\)/.test(worker), 'a ranged request is not passed straight to the network');
+});
+
+test('the install path is resumable and verified, by construction', () => {
+  const source = fs.readFileSync(path.join(APP, 'js', 'components.js'), 'utf8');
+  assert(/Range: `bytes=\$\{received\}-`/.test(source), 'the install does not ask for a range');
+  assert(/response\.status !== 206/.test(source), 'a server ignoring Range is not handled');
+  assert(/await verify\(bytes, entry\.sha256\)/.test(source), 'the digest is not checked before caching');
+  assert(/cache\.delete\(partKey\(url\)\)/.test(source), 'a failed install leaves its partial behind');
+  assert(/roomFor\(entry\.bytes\)/.test(source), 'the install does not check for room first');
+});
+
 /* ------------------------------------------------------------------ */
 await Promise.all(pending);
 fs.writeSync(1, `\n${passed} passed, ${failures.length} failed\n`);

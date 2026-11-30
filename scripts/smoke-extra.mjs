@@ -10,6 +10,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
 
@@ -24,8 +25,26 @@ const TYPES = {
   '.json': 'application/json; charset=utf-8', '.txt': 'text/plain; charset=utf-8'
 };
 
+// A fake component for the download check: 300 KB of a known byte pattern, served with
+// Range support so a resumed download can be proven rather than assumed.
+const FIXTURE = Buffer.alloc(300 * 1024, 7);
+const FIXTURE_SHA = crypto.createHash('sha256').update(FIXTURE).digest('hex');
+
 const server = http.createServer((request, response) => {
   const url = decodeURIComponent((request.url || '/').split('?')[0]);
+  if (url.endsWith('/fixture.bin')) {
+    const range = request.headers.range;
+    if (range) {
+      const start = Number(range.replace('bytes=', '').split('-')[0]) || 0;
+      const body = FIXTURE.subarray(start);
+      response.writeHead(206, { 'Content-Type': 'application/octet-stream', 'Content-Length': body.length, 'Content-Range': `bytes ${start}-${FIXTURE.length - 1}/${FIXTURE.length}` });
+      response.end(body);
+      return;
+    }
+    response.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': FIXTURE.length });
+    response.end(FIXTURE);
+    return;
+  }
   let file = path.join(DOCS, url);
   if (url.endsWith('/')) file = path.join(file, 'index.html');
   fs.readFile(file, (error, body) => {
@@ -206,6 +225,33 @@ try {
   });
   check('a voice memo is recorded on the device and attached to the note', /Recording/.test(recordingText) && memo.count === 1 && memo.size > 0 && memo.owner === 'note', JSON.stringify({ recordingText, memo }));
   await voice.close();
+
+  // ---- an optional component installs, resumes, and refuses a bad digest
+  const comp = await browser.newPage();
+  await comp.setViewport({ width: 1280, height: 900 });
+  await comp.goto(base, { waitUntil: 'load' });
+  await new Promise(resolve => setTimeout(resolve, 700));
+  const componentFacts = await comp.evaluate(async ({ sha, size, url, half }) => {
+    const C = window.TaskMeetComponents;
+    C.CATALOG.fixture = { name: 'fixture', purpose: 'test', url, bytes: size, sha256: sha };
+    const ticks = [];
+    const first = await C.install('fixture', { onProgress: point => ticks.push(Math.round(point.ratio * 100)) });
+    const installed = await C.status('fixture');
+    await C.remove('fixture');
+    // a genuine half-downloaded file, then a resumed install
+    await C.savePartial('fixture', new Uint8Array(half));
+    const cacheCheck = await caches.open(C.cacheName);
+    const partBefore = await cacheCheck.match(C.partKey(C.urlFor('fixture')));
+    const partBeforeBytes = partBefore ? (await partBefore.arrayBuffer()).byteLength : 0;
+    const second = await C.install('fixture');
+    const cache = await caches.open(C.cacheName);
+    const partGone = !(await cache.match(C.partKey(C.urlFor('fixture'))));
+    C.CATALOG.fixture.sha256 = 'deadbeef';
+    const refused = await C.install('fixture').then(() => 'accepted', error => /integrity/.test(error.message) ? 'refused' : error.message.slice(0, 30));
+    return { bytes: first.bytes, ticks: ticks.length, installed, partBeforeBytes, resumed: second.resumed, partGone, refused, afterBad: await C.status('fixture') };
+  }, { sha: FIXTURE_SHA, size: FIXTURE.length, url: `${base.replace(/\/play\/$/, '')}/fixture.bin`, half: [...FIXTURE.subarray(0, FIXTURE.length / 2)] });
+  check('an optional component installs, resumes from a partial, and refuses a bad digest', componentFacts.bytes === FIXTURE.length && componentFacts.installed === 'installed' && componentFacts.resumed && componentFacts.partGone && componentFacts.refused === 'refused', JSON.stringify(componentFacts));
+  await comp.close();
 
   // ---- the meeting review checklist
   const review = await browser.newPage();

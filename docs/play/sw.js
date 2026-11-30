@@ -11,7 +11,7 @@
  */
 'use strict';
 
-const CACHE = 'taskmeet-v25';
+const CACHE = 'taskmeet-v26';
 const SHELL = 'index.html';
 
 const ASSETS = [
@@ -84,7 +84,10 @@ async function fromCacheThenNetwork(request) {
   const cache = await caches.open(CACHE);
   const hit = await cache.match(request, { ignoreSearch: true });
   const network = fetch(request).then(response => {
-    if (response && response.ok) cache.put(request, response.clone()).catch(() => {});
+    // A 206 is a slice, not a file: caching one would later serve half a component as
+    // if it were the whole thing. The Cache API also matches on URL alone, so a range
+    // response and a full one collide under the same key.
+    if (response && response.ok && response.status !== 206) cache.put(request, response.clone()).catch(() => {});
     return response;
   }).catch(() => null);
   if (hit) {
@@ -139,6 +142,10 @@ self.addEventListener('fetch', event => {
     })());
     return;
   }
+
+  // A ranged request is a resumable download in progress: it must reach the network
+  // untouched, or the resume silently restarts.
+  if (request.headers.has('range')) return;
 
   event.respondWith(fromCacheThenNetwork(request));
 });

@@ -4,7 +4,7 @@ The pending page. Every row is a claim with the command that proves it. Run the 
 
 Repo: <https://github.com/drsamonline/TaskMeet> · App: `docs/play/` · Landing: `docs/index.html` · Release: [v1.0.0](https://github.com/drsamonline/TaskMeet/releases/tag/v1.0.0)
 
-_Updated: 29 November 2026 · release 1.22.1 · 105 tracked files_
+_Updated: 29 November 2026 · release 1.23.0 · 105 tracked files_
 
 ## 1. Done
 
@@ -123,6 +123,8 @@ _Updated: 29 November 2026 · release 1.22.1 · 105 tracked files_
 | 111 | Team ledger: export, read-only viewer, add-only import | unit → 3 checks (no private data, seal + tamper, summary + filters); browser → exported 1,308 bytes, opened in another profile, filtered to 1 row, added 4 without touching an existing DR-0001 |
 | 112 | Desktop installers build on Windows, macOS and Linux | `desktop` run 46361123812 → three jobs success; artifacts 81.9 / 107.9 / 98.5 MB |
 | 113 | Unsigned Android APK builds and contains the app | `mobile` run 46361901323 → success; downloaded `app-debug.apk`, 537 entries, 52 app files under `assets/public/`, build stamp `v1.22.0` |
+| 114 | Resumable component installs with room check, speed and ETA | `smoke:extra` → 300 KB component installed, resumed from 153,600 bytes, `.part` cleaned, bad digest refused |
+| 115 | Worker no longer caches 206 slices or intercepts ranged requests | unit → 2 assertions on `sw.js`; the resume check fails without the fix |
 
 ## 2. Left — blocked on a human or a credential
 

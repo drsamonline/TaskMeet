@@ -74,31 +74,104 @@
     return (await cache.match(urlFor(id))) ? 'installed' : 'missing';
   }
 
-  async function install(id, onProgress) {
+  // ---- room, speed, and what a partial download is called -------------------
+  async function roomFor(bytes) {
+    const needed = Math.ceil(Number(bytes) * 1.2); // a fifth spare, so the install itself does not fail
+    if (!navigator.storage?.estimate) return { ok: true, needed, free: null };
+    const { quota = 0, usage = 0 } = await navigator.storage.estimate();
+    const free = Math.max(0, quota - usage);
+    return { ok: free >= needed, needed, free };
+  }
+
+  function formatRate(bytesPerSecond) {
+    if (!bytesPerSecond || !Number.isFinite(bytesPerSecond)) return '';
+    return `${formatBytes(bytesPerSecond)}/s`;
+  }
+
+  function formatEta(seconds) {
+    if (!Number.isFinite(seconds) || seconds <= 0) return '';
+    if (seconds < 60) return `${Math.ceil(seconds)}s left`;
+    const minutes = Math.floor(seconds / 60);
+    return `${minutes}m ${Math.round(seconds % 60)}s left`;
+  }
+
+  function partKey(url) {
+    return `${url}.part`;
+  }
+
+  // ---- install ---------------------------------------------------------------
+  // Resumable: bytes already received are kept under a `.part` key, so a dropped
+  // connection continues with a Range request instead of starting the 75 MB again. The
+  // finished component is only written once its digest passes, so an interrupted
+  // install is never mistaken for a working one.
+  async function install(id, options = {}) {
     const entry = CATALOG[id];
     if (!entry) throw new Error(`Unknown component: ${id}`);
     if (!('caches' in window)) throw new Error('This browser cannot cache a component.');
+    const onProgress = typeof options === 'function' ? options : options.onProgress;
+    const signal = options.signal;
     const url = urlFor(id);
-    const response = await fetch(url);
-    if (!response.ok) throw new Error(`${entry.name} is not available here (${response.status}).`);
 
-    // Read the body in chunks so progress is real rather than a spinner.
-    const total = Number(response.headers.get('content-length')) || entry.bytes;
-    const reader = response.body?.getReader?.();
+    const room = await roomFor(entry.bytes);
+    if (!room.ok) {
+      throw new Error(`${entry.name} needs about ${formatBytes(room.needed)} free and this browser has ${formatBytes(room.free)}. Free some space and try again.`);
+    }
+
+    const cache = await caches.open(CACHE);
     let received = 0;
     const chunks = [];
+    let resumedFrom = 0;
+    const partial = await cache.match(partKey(url));
+    if (partial) {
+      const buffer = await partial.arrayBuffer();
+      if (buffer.byteLength && buffer.byteLength < entry.bytes) {
+        chunks.push(new Uint8Array(buffer));
+        received = buffer.byteLength;
+        resumedFrom = received;
+      }
+    }
+
+    const headers = received ? { Range: `bytes=${received}-` } : {};
+    const response = await fetch(url, { headers, signal });
+    if (!response.ok) throw new Error(`${entry.name} is not available here (${response.status}).`);
+    // A server that ignores Range answers 200 with the whole body: start over.
+    if (received && response.status !== 206) { chunks.length = 0; received = 0; resumedFrom = 0; }
+
+    const remaining = Number(response.headers.get('content-length')) || Math.max(0, entry.bytes - received);
+    const total = received + remaining;
+    const reader = response.body?.getReader?.();
+    const started = Date.now();
+    let lastTick = started;
     if (reader) {
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
         chunks.push(value);
         received += value.length;
-        if (onProgress) onProgress({ received, total, ratio: total ? received / total : 0 });
+        const now = Date.now();
+        const rate = (received - resumedFrom) / Math.max(0.001, (now - started) / 1000);
+        if (onProgress) {
+          onProgress({
+            received,
+            total,
+            ratio: total ? Math.min(1, received / total) : 0,
+            rate,
+            eta: rate ? (total - received) / rate : 0
+          });
+        }
+        // Keep the partial every half second, so a dropped tab can resume.
+        if (now - lastTick > 500) {
+          lastTick = now;
+          const snapshot = new Uint8Array(received);
+          let offset = 0;
+          chunks.forEach(chunk => { snapshot.set(chunk, offset); offset += chunk.length; });
+          await cache.put(partKey(url), new Response(snapshot, { headers: { 'Content-Type': 'application/octet-stream' } }));
+        }
       }
     } else {
       const buffer = await response.arrayBuffer();
       chunks.push(new Uint8Array(buffer));
-      received = buffer.byteLength;
+      received += buffer.byteLength;
     }
 
     const bytes = new Uint8Array(received);
@@ -106,12 +179,24 @@
     chunks.forEach(chunk => { bytes.set(chunk, offset); offset += chunk.length; });
 
     if (!(await verify(bytes, entry.sha256))) {
+      await cache.delete(partKey(url));
       throw new Error(`${entry.name} failed its integrity check and was discarded.`);
     }
 
-    const cache = await caches.open(CACHE);
     await cache.put(url, new Response(bytes, { headers: { 'Content-Type': 'application/octet-stream' } }));
-    return { id, bytes: received };
+    await cache.delete(partKey(url));
+    return { id, bytes: received, resumed: resumedFrom > 0 };
+  }
+
+  // Keep what has arrived so the next attempt can continue from it.
+  async function savePartial(id, bytes) {
+    const cache = await caches.open(CACHE);
+    await cache.put(partKey(urlFor(id)), new Response(bytes, { headers: { 'Content-Type': 'application/octet-stream' } }));
+  }
+
+  async function clearPartial(id) {
+    const cache = await caches.open(CACHE);
+    await cache.delete(partKey(urlFor(id)));
   }
 
   async function remove(id) {
@@ -125,5 +210,8 @@
     return CATALOG[id] ? CATALOG[id].bytes : 0;
   }
 
-  window.TaskMeetComponents = { CATALOG, status, install, remove, bytesFor, formatBytes, verify, urlFor, cacheName: CACHE };
+  window.TaskMeetComponents = {
+    CATALOG, status, install, remove, bytesFor, formatBytes, verify, urlFor, cacheName: CACHE,
+    roomFor, formatRate, formatEta, partKey, savePartial, clearPartial
+  };
 })();

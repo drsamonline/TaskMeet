@@ -1,6 +1,6 @@
 {
   "name": "taskmeet",
-  "version": "1.22.1",
+  "version": "1.23.0",
   "description": "Turn meeting notes into a decision ledger and the follow-ups that hold it up. Private, offline, no account.",
   "keywords": [
     "offline",
