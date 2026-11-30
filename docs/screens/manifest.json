@@ -1,6 +1,6 @@
 {
   "note": "A digest of the rendered DOM per view (digits normalised), written by npm run screenshots. Compare with npm run screenshots:check. It is not a pixel diff: PNG bytes differ per platform and per run.",
-  "capturedAt": "2026-11-30T04:15:03.908Z",
+  "capturedAt": "2026-11-30T04:21:44.585Z",
   "images": {
     "today": "41bd1fefd2a72b91b7940a757d957e1cf8e54edaf940b2d88679f13c0c0b4254",
     "ledger": "858c3f962fecc7e191be42dedb6c3ae2420a0b922d90da5676ef2629a7051dc0",

@@ -4,7 +4,7 @@ The pending page. Every row is a claim with the command that proves it. Run the 
 
 Repo: <https://github.com/drsamonline/TaskMeet> · App: `docs/play/` · Landing: `docs/index.html` · Release: [v1.0.0](https://github.com/drsamonline/TaskMeet/releases/tag/v1.0.0)
 
-_Updated: 29 November 2026 · release 1.16.0 · 96 tracked files_
+_Updated: 29 November 2026 · release 1.17.0 · 96 tracked files_
 
 ## 1. Done
 
@@ -112,6 +112,7 @@ _Updated: 29 November 2026 · release 1.16.0 · 96 tracked files_
 | 100 | Hindi UI cancelled by decision | `docs/ENHANCEMENTS.md` P4 → cancelled |
 | 101 | Theme set curated to six, aliases for the retired ids | unit → 3 theme assertions; axe clean on all six |
 | 102 | Pages live | `gh api …/pages` → `status: built`, `path: /docs` |
+| 103 | Retired theme CSS removed | 26,465 characters across five stylesheets; axe clean on all six themes after |
 
 ## 2. Left — blocked on a human or a credential
 

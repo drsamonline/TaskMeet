@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.17.0 — 30 November 2026
+
+The second half of the theme curation: the rules that served the retired themes are gone.
+
+### Changed
+
+- **26,465 characters of theme CSS removed** — 1,704 lines across five stylesheets, for
+  rules whose selectors could only ever match a retired theme. The stylesheet set went
+  from 154 KB to 128 KB raw, and from 32.5 KB to 27.9 KB gzipped.
+- Only rules where **every** selector named a retired theme were dropped; a rule shared
+  with a surviving theme stayed. The picker's swatches for retired themes went with them.
+
+### Verified
+
+- axe clean on all six surviving themes after the deletion, each applied and measured.
+- `node scripts/screenshots:check` reported six views changed — the date in the page
+  header (29 → 30 November) and the shorter theme list in Settings. Both inspected.
+- `node tests/test.mjs` — 106 checks; `node scripts/smoke.mjs` — 75;
+  `node scripts/smoke-extra.mjs` — 6.
+
 ## 1.16.0 — 30 November 2026
 
 The theme set is curated, as proposed and approved.

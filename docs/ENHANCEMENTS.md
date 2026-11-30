@@ -130,7 +130,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | K4 | Density setting (compact / comfortable) | The layout is one size | S | Low | P2 | open |
 | K5 | Empty states with the next action inline | Several empty states are a single grey sentence | S | Low | P2 | open |
 | K6 | Replace the Unicode glyph icons with an SVG set | Boxes on a machine without the symbol fonts, and a screen reader read them as font names; `js/icons.js` draws 12 icons that inherit colour and depend on no font | M | Med | P3 | done |
-| K7 | Curate the theme set: fifteen became six, every retired id mapped to a survivor | The set mixed moods with operating systems and games, and every theme cost its own contrast work and art; `js/themes.js` now holds six, axe-clean, with aliases | M | Med | P3 | done |
+| K7 | Curate the theme set: fifteen became six, retired ids aliased, and their CSS removed | The set mixed moods with operating systems and games; `js/themes.js` holds six axe-clean themes, and 26,465 characters of rules that could only match a retired theme are gone (32.5 KB → 27.9 KB gzipped) | M | Med | P3 | done |
 
 ## L. Privacy and security
 

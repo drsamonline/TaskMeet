@@ -1,18 +1,16 @@
 /* A theme-aware finish for the workspace: clear hierarchy, useful content, and calm motion. */
-:root {
+:root{
   --surface-shadow: 0 2px 6px color-mix(in srgb, var(--color-text) 4%, transparent),
     0 14px 34px color-mix(in srgb, var(--color-primary) 5%, transparent);
   --surface-shadow-hover: 0 16px 36px color-mix(in srgb, var(--color-primary) 12%, transparent),
     0 5px 12px color-mix(in srgb, var(--color-text) 6%, transparent);
   --ambient-opacity: .38;
 }
-
-body {
+body{
   position: relative;
   isolation: isolate;
 }
-
-body::before {
+body::before{
   content: "";
   position: fixed;
   inset: 0;
@@ -21,48 +19,40 @@ body::before {
   opacity: var(--ambient-opacity);
   background: radial-gradient(ellipse at 80% 0%, color-mix(in srgb, var(--color-accent) 76%, transparent), transparent 38rem);
 }
-
-main {
+main{
   position: relative;
   min-height: 100vh;
 }
-
-aside.fixed {
+aside.fixed{
   background: color-mix(in srgb, var(--color-surface) 94%, var(--color-bg)) !important;
   box-shadow: 5px 0 26px color-mix(in srgb, var(--color-text) 4%, transparent);
 }
-
-header.sticky {
+header.sticky{
   background: color-mix(in srgb, var(--color-bg) 86%, transparent) !important;
   -webkit-backdrop-filter: blur(18px);
   backdrop-filter: blur(18px);
 }
-
-#workspace {
+#workspace{
   max-width: 1280px;
   padding-top: 1.75rem !important;
 }
-
-#todayView>div:first-child {
+#todayView>div:first-child{
   margin-bottom: 1.4rem !important;
 }
-
-#todayView>div:first-child h1 {
+#todayView>div:first-child h1{
   color: var(--color-text);
   letter-spacing: -.055em;
   text-wrap: balance;
 }
-
 /* Theme-aware surfaces keep card edges distinct without flattening theme art. */
 #todayView>div:nth-child(2)>div,
 #todayView section[class~="rounded-[15px]"],
 #alternateView section,
-#alternateView>div>section {
+#alternateView>div>section{
   border-color: color-mix(in srgb, var(--color-line) 82%, var(--color-primary) 18%);
   box-shadow: var(--surface-shadow);
 }
-
-#todayView>div:nth-child(2)>div {
+#todayView>div:nth-child(2)>div{
   position: relative;
   min-height: 108px;
   padding: 1rem 1.05rem;
@@ -70,8 +60,7 @@ header.sticky {
   border-radius: 15px;
   transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
 }
-
-#todayView>div:nth-child(2)>div::after {
+#todayView>div:nth-child(2)>div::after{
   content: "";
   position: absolute;
   width: 74px;
@@ -84,35 +73,28 @@ header.sticky {
     0 0 0 20px color-mix(in srgb, var(--color-primary) 2%, transparent);
   pointer-events: none;
 }
-
-#todayView section[class~="rounded-[15px]"] {
+#todayView section[class~="rounded-[15px]"]{
   border-radius: 16px;
   overflow: hidden;
   transition: border-color 180ms ease, box-shadow 180ms ease;
 }
-
-#todayView section[class~="rounded-[15px]"]>div:first-child {
+#todayView section[class~="rounded-[15px]"]>div:first-child{
   border-color: color-mix(in srgb, var(--color-line) 76%, var(--color-primary) 24%);
 }
-
-#todayView .decision-row {
+#todayView .decision-row{
   transition: background-color 150ms ease;
 }
-
-#todayView aside>section:first-child {
+#todayView aside>section:first-child{
   background-color: color-mix(in srgb, var(--color-accent) 78%, var(--color-surface)) !important;
   border-color: color-mix(in srgb, var(--color-primary) 14%, var(--color-line)) !important;
 }
-
-#todayView aside>section:first-child textarea {
+#todayView aside>section:first-child textarea{
   min-height: 68px;
 }
-
 #todayView aside>section:first-child button#savePlan,
-#captureBtn {
+#captureBtn{
   box-shadow: 0 5px 16px color-mix(in srgb, var(--color-primary) 19%, transparent);
 }
-
 /* Navigation and controls use one consistent interaction language. */
 .sidebar-link,
 #modalPanel,
@@ -121,36 +103,30 @@ header.sticky {
 #commandBtn,
 #notificationBtn,
 #verifyBtn,
-.theme-option {
+.theme-option{
   transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease,
     box-shadow 180ms ease, transform 180ms ease;
 }
-
-.sidebar-link {
+.sidebar-link{
   position: relative;
   min-height: 38px;
 }
-
-.sidebar-link.active {
+.sidebar-link.active{
   box-shadow: inset 3px 0 0 var(--color-primary),
     0 1px 0 color-mix(in srgb, var(--color-primary) 8%, transparent);
 }
-
-.mobile-dock .sidebar-link.active {
+.mobile-dock .sidebar-link.active{
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary) 17%, transparent);
 }
-
 #planBtn,
-#searchBtn {
+#searchBtn{
   border-color: color-mix(in srgb, var(--color-line) 78%, var(--color-primary));
 }
-
-#modalPanel {
+#modalPanel{
   border-radius: 20px;
   box-shadow: 0 28px 90px color-mix(in srgb, var(--color-text) 24%, transparent);
 }
-
-#toast {
+#toast{
   max-width: min(92vw, 36rem);
   display: flex;
   align-items: center;
@@ -159,93 +135,81 @@ header.sticky {
   text-align: center;
   box-shadow: 0 12px 32px color-mix(in srgb, var(--color-text) 20%, transparent);
 }
-
 #modalPanel input:not([type="checkbox"]),
 #modalPanel textarea,
-#modalPanel select {
+#modalPanel select{
   color: var(--color-text);
   background-color: var(--color-surface);
   border-color: var(--color-line);
 }
-
 #modalPanel input:focus-visible,
 #modalPanel textarea:focus-visible,
 #modalPanel select:focus-visible,
-#planInput:focus-visible {
+#planInput:focus-visible{
   border-color: var(--color-primary);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 17%, transparent);
 }
-
 .task-filter,
 .context-match,
 .search-hit,
 .theme-option,
 #planBtn,
-#searchBtn {
+#searchBtn{
   -webkit-tap-highlight-color: transparent;
 }
-
-#taskList>div:last-child {
+#taskList>div:last-child{
   border-bottom-color: transparent;
 }
-
 /* A clearer Today reading order: threads first, with related reference panels close at hand. */
 #todayView > div:nth-child(3) > .space-y-5,
-#todayView > div:nth-child(3) > aside {
+#todayView > div:nth-child(3) > aside{
   display: flex;
   flex-direction: column;
   gap: 1.15rem;
 }
-
 #todayView > div:nth-child(3) > .space-y-5 > *,
-#todayView > div:nth-child(3) > aside > * {
+#todayView > div:nth-child(3) > aside > *{
   margin-top: 0 !important;
 }
-
 /* Preserve the natural reading order: open tasks before recent decisions. */
-#todayView > div:nth-child(3) > .space-y-5 > section:nth-child(1) { order: 0; }
-#todayView > div:nth-child(3) > .space-y-5 > section:nth-child(2) { order: 1; }
-#todayView > div:nth-child(3) > aside > section:nth-child(5) { order: 1; }
-#todayView > div:nth-child(3) > aside > section:nth-child(3) { order: 2; }
-#todayView > div:nth-child(3) > aside > section:nth-child(2) { order: 3; }
-#todayView > div:nth-child(3) > aside > section:nth-child(4) { order: 4; }
-
-.theme-select {
+#todayView > div:nth-child(3) > .space-y-5 > section:nth-child(1){ order: 0; }
+#todayView > div:nth-child(3) > .space-y-5 > section:nth-child(2){ order: 1; }
+#todayView > div:nth-child(3) > aside > section:nth-child(5){ order: 1; }
+#todayView > div:nth-child(3) > aside > section:nth-child(3){ order: 2; }
+#todayView > div:nth-child(3) > aside > section:nth-child(2){ order: 3; }
+#todayView > div:nth-child(3) > aside > section:nth-child(4){ order: 4; }
+.theme-select{
   min-height: 46px;
   color: var(--color-text);
   border-color: color-mix(in srgb, var(--color-primary) 20%, var(--color-line));
   box-shadow: 0 2px 8px color-mix(in srgb, var(--color-primary) 6%, transparent);
 }
-.theme-select:focus-visible {
+.theme-select:focus-visible{
   outline: 3px solid color-mix(in srgb, var(--color-primary) 24%, transparent);
   outline-offset: 2px;
 }
-.theme-select option { color: #202923; background: #fff; }
-
+.theme-select option{ color: #202923; background: #fff; }
 /* Keep theme-driven controls and secondary labels legible across every palette. */
 body[data-mood] .theme-select,
 body[data-mood] input:not([type="checkbox"]),
 body[data-mood] textarea,
-body[data-mood] select {
+body[data-mood] select{
   color: var(--color-text);
   background-color: var(--color-surface);
   border-color: var(--color-line);
 }
-
 body[data-mood] .theme-select option,
-body[data-mood] select option {
+body[data-mood] select option{
   color: #202923;
   background: #fff;
 }
-
 body[data-mood] [class~="bg-[#176b55]"],
 body[data-mood] [class~="bg-[#206b51]"],
 body[data-mood] [class~="bg-[#105c48]"],
-body[data-mood] [class~="bg-[#155b44]"] {
+body[data-mood] [class~="bg-[#155b44]"]{
   background: var(--color-primary) !important;
   color: var(--color-primary-contrast) !important;
 }
-
 body[data-mood] [class~="text-[#87918a]"],
 body[data-mood] [class~="text-[#87928a]"],
 body[data-mood] [class~="text-[#818b83]"],
@@ -256,95 +220,81 @@ body[data-mood] [class~="text-[#9aa39c]"],
 body[data-mood] [class~="text-[#a0a8a1]"],
 body[data-mood] [class~="text-[#a0a8a2]"],
 body[data-mood] [class~="text-[#a1a9a2]"],
-body[data-mood] [class~="text-[#66716a]"] {
+body[data-mood] [class~="text-[#66716a]"]{
   color: color-mix(in srgb, var(--color-muted) 78%, var(--color-text)) !important;
 }
-
 body[data-mood] .sidebar-link.active,
-body[data-mood] .mobile-dock .sidebar-link.active {
+body[data-mood] .mobile-dock .sidebar-link.active{
   /* Primary alone is 3.9:1 on the night theme's active background; mixed with
      the text token it holds up in both directions. */
   color: color-mix(in srgb, var(--color-primary) 55%, var(--color-text)) !important;
 }
-
-@media (max-width: 639px) {
-  #todayView .grid.grid-cols-1.xl\\:grid-cols-\\[minmax\\(0\\,1\\.65fr\\)_minmax\\(270px\\,\\.85fr\\)\\] > .space-y-5,
-  #todayView .grid.grid-cols-1.xl\\:grid-cols-\\[minmax\\(0\\,1\\.65fr\\)_minmax\\(270px\\,\\.85fr\\)\\] > aside { gap: .85rem; }
+@media (max-width: 639px){
+    #todayView .grid.grid-cols-1.xl\\:grid-cols-\\[minmax\\(0\\,1\\.65fr\\)_minmax\\(270px\\,\\.85fr\\)\\] > .space-y-5,
+  #todayView .grid.grid-cols-1.xl\\:grid-cols-\\[minmax\\(0\\,1\\.65fr\\)_minmax\\(270px\\,\\.85fr\\)\\] > aside{ gap: .85rem; }
 }
-
-@media (hover: hover) and (pointer: fine) {
-
-  #captureBtn:hover,
-  #headerCapture:hover {
+@media (hover: hover) and (pointer: fine){
+    #captureBtn:hover,
+  #headerCapture:hover{
     box-shadow: 0 8px 21px color-mix(in srgb, var(--color-primary) 24%, transparent);
     transform: translateY(-1px);
   }
-
-  #planBtn:hover,
-  #searchBtn:hover {
+    #planBtn:hover,
+  #searchBtn:hover{
     border-color: color-mix(in srgb, var(--color-primary) 46%, var(--color-line));
     background-color: var(--color-surface);
     box-shadow: 0 4px 14px color-mix(in srgb, var(--color-primary) 9%, transparent);
   }
-
-  #todayView>div:nth-child(2)>div:hover {
+    #todayView>div:nth-child(2)>div:hover{
     transform: translateY(-2px);
     box-shadow: var(--surface-shadow-hover);
   }
-
-  #todayView .decision-row:hover,
-  #taskList>div:hover {
+    #todayView .decision-row:hover,
+  #taskList>div:hover{
     background: color-mix(in srgb, var(--color-accent) 42%, var(--color-surface));
   }
-
-  #todayView section[class~="rounded-[15px]"]:hover {
+    #todayView section[class~="rounded-[15px]"]:hover{
     border-color: color-mix(in srgb, var(--color-primary) 22%, var(--color-line));
     box-shadow: var(--surface-shadow-hover);
   }
-
-  .theme-option:hover,
+    .theme-option:hover,
   .context-match:hover,
-  .search-hit:hover {
+  .search-hit:hover{
     border-color: color-mix(in srgb, var(--color-primary) 38%, var(--color-line));
     box-shadow: 0 8px 24px color-mix(in srgb, var(--color-primary) 10%, transparent);
   }
 }
-
 /* Let expressive palettes glow; keep minimal and high-contrast options restrained. */
 body[data-mood="galaxy"]::before,
 body[data-mood="aurora"]::before,
 body[data-mood="wizard"]::before,
 body[data-mood="abstract"]::before,
-body[data-mood="cyberpunk"]::before {
+body[data-mood="cyberpunk"]::before{
   opacity: .72;
   background-image:
     radial-gradient(ellipse at 82% 8%, color-mix(in srgb, var(--color-primary) 20%, transparent), transparent 29rem),
     radial-gradient(ellipse at 12% 82%, color-mix(in srgb, var(--color-accent) 76%, transparent), transparent 34rem);
   animation: ambient-drift 30s ease-in-out infinite alternate;
 }
-
 body[data-mood="textonly"]::before,
 body[data-mood="minimal"]::before,
 body[data-mood="minimalicon"]::before,
 body[data-mood="highcontrast"]::before,
-body[data-mood="retrobw"]::before {
+body[data-mood="retrobw"]::before{
   display: none;
 }
-
 body[data-mood="textonly"] #todayView section,
 body[data-mood="textonly"] #alternateView section,
 body[data-mood="minimal"] #todayView section,
-body[data-mood="minimal"] #alternateView section {
+body[data-mood="minimal"] #alternateView section{
   box-shadow: none !important;
 }
-
 body[data-mood="highcontrast"] #todayView section,
 body[data-mood="highcontrast"] #alternateView section,
-body[data-mood="highcontrast"] .theme-option {
+body[data-mood="highcontrast"] .theme-option{
   border-width: 2px;
 }
-
-@keyframes ambient-drift {
+@keyframes ambient-drift{
   from {
     transform: translate3d(0, 0, 0) scale(1);
   }
@@ -353,13 +303,11 @@ body[data-mood="highcontrast"] .theme-option {
     transform: translate3d(0, -1rem, 0) scale(1.02);
   }
 }
-
-@media (max-width: 1023px) {
-  #workspace {
+@media (max-width: 1023px){
+    #workspace{
     padding-bottom: calc(6.25rem + env(safe-area-inset-bottom)) !important;
   }
-
-  .mobile-dock {
+    .mobile-dock{
     padding: .55rem max(.65rem, env(safe-area-inset-left)) calc(.55rem + env(safe-area-inset-bottom)) max(.65rem, env(safe-area-inset-right));
     background: color-mix(in srgb, var(--color-surface) 88%, transparent);
     border-top-color: color-mix(in srgb, var(--color-line) 70%, var(--color-primary) 30%);
@@ -368,360 +316,299 @@ body[data-mood="highcontrast"] .theme-option {
     backdrop-filter: blur(16px);
   }
 }
-
-@media (max-width: 639px) {
-  #workspace {
+@media (max-width: 639px){
+    #workspace{
     padding-top: 1.1rem !important;
   }
-
-  #todayView>div:first-child {
+    #todayView>div:first-child{
     gap: .75rem;
   }
-
-  #todayView>div:first-child h1 {
+    #todayView>div:first-child h1{
     font-size: clamp(1.6rem, 7vw, 2rem);
   }
-
-  #todayView>div:nth-child(2) {
+    #todayView>div:nth-child(2){
     gap: .55rem;
   }
-
-  #todayView>div:nth-child(2)>div {
+    #todayView>div:nth-child(2)>div{
     min-height: 94px;
     padding: .72rem .78rem;
   }
-
-  #todayView .decision-row p {
+    #todayView .decision-row p{
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     overflow: hidden;
   }
-
-  #toast {
+    #toast{
     bottom: calc(5.25rem + env(safe-area-inset-bottom));
   }
-
-  #modal {
+    #modal{
     align-items: flex-end;
     padding: .65rem;
   }
-
-  #modalPanel {
+    #modalPanel{
     max-height: min(86dvh, 48rem);
     overflow-y: auto;
     border-radius: 20px 20px 16px 16px;
   }
 }
-
 /* Final responsive and accessibility pass. Keep the existing app markup and behavior intact. */
 html,
-body {
+body{
   min-width: 320px;
   max-width: 100%;
   overflow-x: clip;
 }
-
-body {
+body{
   font-size: 16px;
   line-height: 1.5;
 }
-
 #workspace,
 #todayView,
 #alternateView,
-main {
+main{
   min-width: 0;
 }
-
-#workspace {
+#workspace{
   width: 100%;
   max-width: 1280px;
 }
-
 /* Keep secondary controls readable and calm across custom theme palettes. */
 button:not(:disabled),
-a {
+a{
   cursor: pointer;
 }
-
 button:disabled,
 select:disabled,
 input:disabled,
-textarea:disabled {
+textarea:disabled{
   cursor: not-allowed;
   opacity: .58;
 }
-
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible,
-[tabindex]:focus-visible {
+[tabindex]:focus-visible{
   outline: 3px solid color-mix(in srgb, var(--color-primary) 55%, transparent);
   outline-offset: 3px;
 }
-
 input:not([type="checkbox"]),
 textarea,
-select {
+select{
   min-width: 0;
   color: var(--color-text);
   background-color: var(--color-surface);
 }
-
-textarea {
+textarea{
   line-height: 1.55;
 }
-
 #modalPanel,
-#modalPanel * {
+#modalPanel *{
   overflow-wrap: anywhere;
 }
-
 #taskList:empty::after,
 #decisionRadarRows:empty::after,
-#decisionConnection:empty::after {
+#decisionConnection:empty::after{
   display: block;
   padding: 1rem 0;
   color: var(--color-muted);
   font-size: .875rem;
   line-height: 1.55;
 }
-
-#taskList:empty::after { content: "Nothing on your list yet. Add a task when you’re ready."; }
-#decisionRadarRows:empty::after { content: "Your decision follow-ups will show here."; }
-#decisionConnection:empty::after { content: "Add notes and tasks to connect the dots."; }
-
+#taskList:empty::after{ content: "Nothing on your list yet. Add a task when you’re ready."; }
+#decisionRadarRows:empty::after{ content: "Your decision follow-ups will show here."; }
+#decisionConnection:empty::after{ content: "Add notes and tasks to connect the dots."; }
 #taskList[aria-busy="true"],
 #decisionRadarRows[aria-busy="true"],
-#decisionConnection[aria-busy="true"] {
+#decisionConnection[aria-busy="true"]{
   opacity: .62;
   pointer-events: none;
 }
-
-@media (min-width: 768px) and (max-width: 1279px) {
-  #todayView > div:nth-child(3) {
+@media (min-width: 768px) and (max-width: 1279px){
+    #todayView > div:nth-child(3){
     grid-template-columns: minmax(0, 1.55fr) minmax(250px, .9fr);
     gap: 1.25rem;
   }
 }
-
-@media (min-width: 1280px) {
-  #todayView > div:nth-child(3) {
+@media (min-width: 1280px){
+    #todayView > div:nth-child(3){
     grid-template-columns: minmax(0, 1.65fr) minmax(280px, .85fr);
     gap: 1.5rem;
   }
 }
-
-@media (max-width: 1023px) {
-  #workspace {
+@media (max-width: 1023px){
+    #workspace{
     padding-bottom: calc(6.5rem + env(safe-area-inset-bottom)) !important;
   }
-
-  .mobile-dock .sidebar-link {
+    .mobile-dock .sidebar-link{
     min-width: 44px;
     min-height: 48px;
   }
-
-  .mobile-dock small {
+    .mobile-dock small{
     font-size: 11px;
     line-height: 1.2;
   }
 }
-
-@media (max-width: 639px) {
-  #workspace {
+@media (max-width: 639px){
+    #workspace{
     padding: 1rem 1rem calc(6.5rem + env(safe-area-inset-bottom)) !important;
   }
-
-  #todayView > div:first-child {
+    #todayView > div:first-child{
     align-items: flex-start;
     gap: 1rem;
     margin-bottom: 1.5rem !important;
   }
-
-  #todayView > div:first-child h1 {
+    #todayView > div:first-child h1{
     font-size: clamp(1.75rem, 8vw, 2.125rem);
     line-height: 1.15;
   }
-
-  #todayView > div:first-child p,
+    #todayView > div:first-child p,
   #todayView section p,
-  #alternateView p {
+  #alternateView p{
     font-size: 15px;
     line-height: 1.55;
   }
-
-  #todayView > div:nth-child(2) {
+    #todayView > div:nth-child(2){
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: .75rem;
     margin-bottom: 1.5rem !important;
   }
-
-  #todayView > div:nth-child(2) > div {
+    #todayView > div:nth-child(2) > div{
     min-width: 0;
     min-height: 104px;
     padding: 1rem;
   }
-
-  #todayView > div:nth-child(2) > div > div:last-child {
+    #todayView > div:nth-child(2) > div > div:last-child{
     font-size: 12px;
     line-height: 1.4;
   }
-
-  #todayView > div:nth-child(3) {
+    #todayView > div:nth-child(3){
     grid-template-columns: minmax(0, 1fr);
     gap: 1rem;
   }
-
-  #todayView > div:nth-child(3) > .space-y-5,
-  #todayView > div:nth-child(3) > aside {
+    #todayView > div:nth-child(3) > .space-y-5,
+  #todayView > div:nth-child(3) > aside{
     gap: 1rem;
   }
-
-  #todayView section[class~="rounded-[15px]"] > div:first-child {
+    #todayView section[class~="rounded-[15px]"] > div:first-child{
     gap: .75rem;
     padding: 1rem;
   }
-
-  #todayView .decision-row {
+    #todayView .decision-row{
     padding: 1rem;
   }
-
-  #todayView .decision-row p {
+    #todayView .decision-row p{
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;
     overflow: hidden;
   }
-
-  #todayView .decision-row [class*="text-[9px]"],
+    #todayView .decision-row [class*="text-[9px]"],
   #todayView .decision-row [class*="text-[10px]"],
   #todayView section [class*="text-[9px]"],
-  #todayView section [class*="text-[10px]"] {
+  #todayView section [class*="text-[10px]"]{
     font-size: 12px;
     line-height: 1.4;
   }
-
-  #todayView button,
+    #todayView button,
   #alternateView button,
   #headerCapture,
   #commandBtn,
   #notificationBtn,
   #verifyBtn,
-  #searchBtn {
+  #searchBtn{
     min-height: 44px;
   }
-
-  #headerCapture,
+    #headerCapture,
   #commandBtn,
   #notificationBtn,
-  #verifyBtn {
+  #verifyBtn{
     min-width: 44px;
   }
-
-  #todayView .task-filter {
+    #todayView .task-filter{
     min-height: 40px;
     padding-inline: .875rem;
   }
-
-  #todayView aside section {
+    #todayView aside section{
     padding: 1.125rem !important;
   }
-
-  #todayView aside section textarea {
+    #todayView aside section textarea{
     min-height: 88px;
     font-size: 16px;
   }
-
-  #planBtn {
+    #planBtn{
     min-height: 44px;
     padding-inline: 1rem;
     font-size: 13px;
   }
-
-  #decisionList,
-  #taskList {
+    #decisionList,
+  #taskList{
     max-height: none;
   }
-
-  #modal {
+    #modal{
     padding: .75rem;
     padding-bottom: max(.75rem, env(safe-area-inset-bottom));
   }
-
-  #modalPanel {
+    #modalPanel{
     width: 100%;
     max-height: min(90dvh, 52rem);
     padding-bottom: env(safe-area-inset-bottom);
   }
-
-  #toast {
+    #toast{
     bottom: calc(6rem + env(safe-area-inset-bottom));
     width: max-content;
     max-width: calc(100vw - 2rem);
     font-size: 14px;
     line-height: 1.45;
   }
-
-  footer {
+    footer{
     padding-bottom: calc(1rem + env(safe-area-inset-bottom));
     font-size: 12px !important;
     line-height: 1.5;
   }
 }
-
-@media (max-width: 380px) {
-  #todayView > div:nth-child(2) > div {
+@media (max-width: 380px){
+    #todayView > div:nth-child(2) > div{
     padding: .875rem .75rem;
   }
-
-  #todayView > div:nth-child(2) > div > div:first-child > span:first-child {
+    #todayView > div:nth-child(2) > div > div:first-child > span:first-child{
     font-size: 10px;
     letter-spacing: .04em;
   }
-
-  header.sticky {
+    header.sticky{
     padding-inline: .75rem;
   }
-
-  header.sticky > div:last-child {
+    header.sticky > div:last-child{
     gap: .125rem;
   }
 }
-
 /* Keep the primary work list calm, legible, and easy to scan. */
-#taskList > div {
+#taskList > div{
   border-color: var(--color-line);
   transition: background-color 140ms ease;
 }
-
-#taskList label > span {
+#taskList label > span{
   line-height: 1.55;
 }
-
-#taskList input[type="checkbox"] {
+#taskList input[type="checkbox"]{
   flex: 0 0 auto;
   width: 17px;
   height: 17px;
   accent-color: var(--color-primary);
 }
-
-#todayView > div:nth-child(2) > div > div:nth-child(2) {
+#todayView > div:nth-child(2) > div > div:nth-child(2){
   color: var(--color-text);
   font-variant-numeric: tabular-nums;
 }
-
-@media (hover: hover) and (pointer: fine) {
-  #taskList > div:hover {
+@media (hover: hover) and (pointer: fine){
+    #taskList > div:hover{
     background: color-mix(in srgb, var(--color-accent) 48%, var(--color-surface));
   }
 }
-
 /* Avoid expensive blur and decorative motion on small touch screens. */
-@media (max-width: 640px) {
+@media (max-width: 640px){
   header.sticky {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
@@ -745,17 +632,15 @@ textarea {
     animation: none;
   }
 }
-
-@media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto; }
-  *, *::before, *::after {
+@media (prefers-reduced-motion: reduce){
+    html{ scroll-behavior: auto; }
+    *, *::before, *::after{
     scroll-behavior: auto !important;
     animation-duration: .01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: .01ms !important;
   }
 }
-
 /* Keep utility-based pale panels paired with the active theme's foreground.
    Without this, light fixed backgrounds become unreadable in dark themes. */
 body[data-mood] #workspace [class*="bg-[#fbfcfa]"],
@@ -769,23 +654,20 @@ body[data-mood] #workspace [class*="bg-[#f3f7f3]"],
 body[data-mood] #workspace [class*="bg-[#edf4ef]"],
 body[data-mood] #workspace [class*="bg-[#eaf0e9]"],
 body[data-mood] #workspace [class*="bg-[#e7ebe6]"],
-body[data-mood] #workspace [class*="bg-[#f7f9f6]"] {
+body[data-mood] #workspace [class*="bg-[#f7f9f6]"]{
   background-color: var(--color-accent) !important;
   color: var(--color-text) !important;
 }
-
 body[data-mood] #workspace .bg-white,
 body[data-mood] #modalPanel,
-body[data-mood] #modalPanel .bg-white {
+body[data-mood] #modalPanel .bg-white{
   background-color: var(--color-surface) !important;
   color: var(--color-text);
 }
-
 body[data-mood] #workspace [class*="text-[#"]:not(button):not(button *),
-body[data-mood] #modalPanel [class*="text-[#"]:not(button):not(button *) {
+body[data-mood] #modalPanel [class*="text-[#"]:not(button):not(button *){
   color: var(--color-text) !important;
 }
-
 /* Secondary labels retain hierarchy but meet contrast better on every palette. */
 body[data-mood] #workspace [class*="text-[#879"],
 body[data-mood] #workspace [class*="text-[#818"],
@@ -806,20 +688,18 @@ body[data-mood] #modalPanel [class*="text-[#93"],
 body[data-mood] #modalPanel [class*="text-[#98"],
 body[data-mood] #modalPanel [class*="text-[#9a"],
 body[data-mood] #modalPanel [class*="text-[#a0"],
-body[data-mood] #modalPanel [class*="text-[#a1"] {
+body[data-mood] #modalPanel [class*="text-[#a1"]{
   color: color-mix(in srgb, var(--color-muted) 55%, var(--color-text)) !important;
 }
-
 /* Decorative art is contained, and arrives after first paint. */
 #themeWorld .experience-art,
-#themeWorld .world-art {
+#themeWorld .world-art{
   /* contain: paint alone. `content-visibility: auto` skipped the hero until it was
      scrolled into view and rendered the panel blank, which the screenshots caught. */
   contain: paint;
 }
-
 /* The lock screen covers the app until an encrypted vault is opened. */
-#lockScreen {
+#lockScreen{
   position: fixed;
   inset: 0;
   z-index: 200;
@@ -828,16 +708,13 @@ body[data-mood] #modalPanel [class*="text-[#a1"] {
   padding: 20px;
   background: var(--color-bg);
 }
-
-#lockScreen[hidden] {
+#lockScreen[hidden]{
   display: none;
 }
-
-body.vault-locked > .min-h-screen {
+body.vault-locked > .min-h-screen{
   visibility: hidden;
 }
-
-.lock-card {
+.lock-card{
   width: min(30rem, 100%);
   padding: 28px;
   border: 1px solid var(--color-line);
@@ -845,29 +722,25 @@ body.vault-locked > .min-h-screen {
   background: var(--color-surface);
   box-shadow: var(--shadow-soft);
 }
-
-.lock-mark {
+.lock-mark{
   width: 44px;
   height: 44px;
   border-radius: 12px;
   background: var(--color-primary);
   margin-bottom: 16px;
 }
-
-.lock-card h1 {
+.lock-card h1{
   margin: 0 0 8px;
   font-family: var(--font-heading);
   font-size: 20px;
 }
-
-.lock-card p {
+.lock-card p{
   margin: 0 0 14px;
   font-size: 12px;
   line-height: 1.6;
   color: var(--color-muted);
 }
-
-.lock-card label {
+.lock-card label{
   display: block;
   font-size: 10px;
   font-weight: 700;
@@ -876,8 +749,7 @@ body.vault-locked > .min-h-screen {
   color: var(--color-muted);
   margin-bottom: 6px;
 }
-
-.lock-card input {
+.lock-card input{
   width: 100%;
   padding: 11px 13px;
   border: 1px solid var(--color-line);
@@ -887,8 +759,7 @@ body.vault-locked > .min-h-screen {
   font: inherit;
   font-size: 14px;
 }
-
-.lock-card button {
+.lock-card button{
   width: 100%;
   margin-top: 12px;
   padding: 11px;
@@ -900,56 +771,47 @@ body.vault-locked > .min-h-screen {
   font-weight: 700;
   cursor: pointer;
 }
-
-.lock-card small {
+.lock-card small{
   display: block;
   margin-top: 12px;
   font-size: 10px;
   color: var(--color-muted);
 }
-
-#lockMessage {
+#lockMessage{
   min-height: 1em;
   color: var(--color-danger);
   font-size: 11px;
   margin: 10px 0 0;
 }
-
 /* A search hit opens at the sentence that matched. */
-mark.search-flash {
+mark.search-flash{
   background: color-mix(in srgb, var(--color-warn) 30%, transparent);
   color: inherit;
   border-radius: 3px;
   padding: 0 1px;
 }
-
-.search-flash-row {
+.search-flash-row{
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
   border-radius: 8px;
 }
-
 /* Dragging a follow-up to reorder it. */
-#taskList > div.dragging {
+#taskList > div.dragging{
   opacity: .55;
 }
-
-#taskList > div.drop-target {
+#taskList > div.drop-target{
   box-shadow: inset 0 2px 0 var(--color-primary);
 }
-
 /* A heading is focused programmatically when the view changes, so a screen reader
    announces where you are. It is not a control: it does not get a focus ring. */
-[tabindex="-1"]:focus {
+[tabindex="-1"]:focus{
   outline: none;
 }
-
-[tabindex="-1"]:focus-visible {
+[tabindex="-1"]:focus-visible{
   outline: none;
 }
-
 /* Motion is decoration here; the views work without it. */
-@media (prefers-reduced-motion: reduce) {
+@media (prefers-reduced-motion: reduce){
   *,
   *::before,
   *::after {
@@ -965,27 +827,23 @@ mark.search-flash {
     animation: none !important;
   }
 }
-
 /* Text on the accent surface. Primary and muted both measure just under 4.5:1
    against --color-accent (3.93-4.13 across themes), so the accent gets its own
    label: the text token, and a softened version of it for secondary lines. */
-.on-accent {
+.on-accent{
   color: var(--color-text);
 }
-
-.on-accent-soft {
+.on-accent-soft{
   color: color-mix(in srgb, var(--color-text) 78%, var(--color-accent));
 }
-
 /* Nav links had no colour of their own, so they inherited whatever painted the
    sidebar. On the night theme that was the light theme's ink: #202925 text on a
    #232c28 sidebar, 1.05:1 — invisible, and 21 axe violations. Pinned to the token. */
-.sidebar-link {
+.sidebar-link{
   color: var(--color-text);
 }
-
 /* Skip link — visible only when it receives keyboard focus. */
-.skip-link {
+.skip-link{
   position: absolute;
   left: 12px;
   top: -60px;
@@ -998,7 +856,6 @@ mark.search-flash {
   text-decoration: none;
   transition: top var(--motion-fast) ease;
 }
-
-.skip-link:focus-visible {
+.skip-link:focus-visible{
   top: 12px;
 }
