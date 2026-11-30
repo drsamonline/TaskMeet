@@ -134,7 +134,7 @@ test('service-worker precache matches the files on disk', () => {
   assert(missing.length === 0, `precached but absent: ${missing.join(', ')}`);
   // and the reverse: a JS/CSS file on disk that is never cached is invisible offline
   const onDisk = ['js/app.js', 'js/microgpt.js', 'js/pwa.js', 'js/search-index.js', 'js/ics.js',
-    'js/markdown.js', 'js/undo.js', 'js/action-parse.js', 'js/vault.js', 'js/search-store.js', 'js/format.js', 'js/icons.js', 'js/crypto.js', 'js/themes.js', 'js/extract.js', 'js/recorder.js', 'js/components.js', 'js/ledger.js', 'js/transcribe.js',
+    'js/markdown.js', 'js/undo.js', 'js/action-parse.js', 'js/vault.js', 'js/search-store.js', 'js/format.js', 'js/icons.js', 'js/crypto.js', 'js/themes.js', 'js/extract.js', 'js/recorder.js', 'js/components.js', 'js/ledger.js', 'js/transcribe.js', 'js/whisper-runtime.js',
     'js/theme-art.js', 'js/theme-experiences.js', 'css/tailwind.css', 'css/polish.css', 'css/print.css'];
   const uncached = onDisk.filter(file => !assets.includes(file));
   assert(uncached.length === 0, `not precached: ${uncached.join(', ')}`);
@@ -972,12 +972,19 @@ test('no shipped script loads anything from another origin', () => {
   const offenders = [];
   files.forEach(name => {
     const source = fs.readFileSync(path.join(APP, 'js', name), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    // A component catalog may record where a build script should fetch from; that is
-    // data, not a load. Every load the app performs must stay on this origin.
-    const withoutSources = source.replace(/source:\s*'[^']*'/g, '');
+    // Two kinds of URL are data rather than loads: a catalog's upstream `source`, read
+    // only by scripts/fetch-component.mjs, and a storage KEY naming where a model would
+    // have come from. Neither is ever fetched by the app.
+    const withoutSources = source
+      .replace(/source:\s*'[^']*'/g, '')
+      .replace(/const\s+[A-Z_]*KEY\s*=\s*`[^`]*`;?/g, '');
     if (/https?:\/\/(?!www\.w3\.org)/.test(withoutSources)) offenders.push(name);
   });
   assertEqual(offenders, [], 'a script loads something from another origin');
+  // And the one place a remote URL is kept is a key, never a request.
+  const runtime = fs.readFileSync(path.join(APP, 'js', 'whisper-runtime.js'), 'utf8');
+  assert(/MODEL_KEY/.test(runtime), 'the model key is gone; the runtime looks models up by it');
+  assert(!/fetch\(\s*MODEL_KEY/.test(runtime), 'the model key is fetched, not just used as a key');
   const shell = read('index.html');
   assert(!/<script[^>]+src="https?:/i.test(shell), 'the shell loads a script from another origin');
   assert(!/<link[^>]+href="https?:/i.test(shell), 'the shell loads a stylesheet or font from another origin');
@@ -1376,6 +1383,12 @@ test('the install refuses before downloading when there is no room', async () =>
     if (had) Object.defineProperty(globalThis, 'navigator', { configurable: true, value: original });
     else delete globalThis.navigator;
   }
+});
+
+test('the worker only clears caches it owns, so components survive an update', () => {
+  const worker = read('sw.js');
+  assert(/OWNED\s*=/.test(worker), 'the worker still clears every cache on activate');
+  assert(!/keys\.filter\(key => key !== CACHE\)\.map/.test(worker), 'a component cache would be deleted on every update');
 });
 
 test('the worker never caches a partial response or intercepts a ranged request', () => {

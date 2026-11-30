@@ -11,7 +11,7 @@
  */
 'use strict';
 
-const CACHE = 'taskmeet-v27';
+const CACHE = 'taskmeet-v28';
 const SHELL = 'index.html';
 
 const ASSETS = [
@@ -52,6 +52,7 @@ const ASSETS = [
   'js/components.js',
   'js/ledger.js',
   'js/transcribe.js',
+  'js/whisper-runtime.js',
   'js/undo.js',
   'js/ics.js',
   'js/pwa.js',
@@ -69,10 +70,15 @@ self.addEventListener('install', event => {
   })());
 });
 
+// Caches this worker owns and may clear. Optional components live in their own cache,
+// written by js/components.js — deleting it here would throw away a 30 MB model every
+// time the app updated, which is exactly what happened before this list existed.
+const OWNED = key => key.startsWith('taskmeet-v') || key === 'taskmeet-shell';
+
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key)));
+    await Promise.all(keys.filter(key => key !== CACHE && OWNED(key)).map(key => caches.delete(key)));
     await self.clients.claim();
   })());
 });

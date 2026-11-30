@@ -4,7 +4,7 @@ The pending page. Every row is a claim with the command that proves it. Run the 
 
 Repo: <https://github.com/drsamonline/TaskMeet> · App: `docs/play/` · Landing: `docs/index.html` · Release: [v1.0.0](https://github.com/drsamonline/TaskMeet/releases/tag/v1.0.0)
 
-_Updated: 29 November 2026 · release 1.24.0 · 108 tracked files_
+_Updated: 29 November 2026 · release 1.25.0 · 111 tracked files_
 
 ## 1. Done
 
@@ -128,6 +128,10 @@ _Updated: 29 November 2026 · release 1.24.0 · 108 tracked files_
 | 116 | Speech model fetched, verified and pinned (30.7 MB, ggml q5_1) | `node scripts/fetch-component.mjs --id whisper-tiny` → digest matches the catalog; installed in the browser in ~21 s |
 | 117 | Transcription gate reports exactly which piece is missing | unit → both refusal messages; browser → stub runtime returns text, absent runtime refuses |
 | 118 | Partial snapshot no longer quadratic; components bypass the worker cache | install of 30 MB completes; unit asserts the 4 MB threshold and the passthrough |
+| 119 | Whisper WASM runtime vendored (1.5 MB, MIT) and registered | bundle loads in the browser; `status()` reports runtime + model ready |
+| 120 | Model committed for same-origin serving | `docs/play/components/ggml-tiny-q5_1.bin`, 30.7 MB, digest pinned |
+| 121 | Worker no longer deletes the component cache on update | unit → activate handler only clears caches it owns |
+| 122 | **Audio handoff into the runtime still fails** | reproduced: `That recording is empty`; same file decodes standalone — open defect |
 
 ## 2. Left — blocked on a human or a credential
 

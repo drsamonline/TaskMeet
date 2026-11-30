@@ -7,5 +7,5 @@ dist/
 # coverage artefacts
 coverage/
 
-# optional components are fetched, not committed
-docs/play/components/*.bin
+# the speech model is committed deliberately: Pages must be able to serve it
+# (see docs/play/components/README.md)

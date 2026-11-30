@@ -7,11 +7,14 @@ start-up, and the app works without any of them.
 |---|---|---|---|
 | `ggml-tiny-q5_1.bin` | Speech to text | 30.7 MB | [ggerganov/whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp) — MIT |
 
-## Why these are not in git
+## In git, deliberately
 
-The model is 30.7 MB. It is fetched once, verified against the size and SHA-256 pinned
-in `js/components.js`, and cached in the browser. Keeping it out of the repository keeps
-a clone fast; the command below puts it in place when a deployment needs to serve it.
+The model is committed (30.7 MB) so that GitHub Pages can serve it same-origin: Hugging
+Face's redirect sends CORS for `huggingface.co`, not for us, so a browser cannot fetch it
+from there. The clone is heavy; that is the trade the site needs.
+
+`whisper/whisper-web.js` is `@remotion/whisper-web` (MIT) bundled with esbuild — whisper.cpp
+compiled to WebAssembly, 1.5 MB, loaded only when somebody transcribes.
 
 ## Fetch one
 

@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.25.0 — 30 November 2026
+
+The whisper runtime is vendored and the model is in the repository. One handoff is still
+broken, and this entry says exactly which.
+
+### Added
+
+- **The speech runtime, vendored.** `@remotion/whisper-web` (MIT) — whisper.cpp compiled
+  to WebAssembly — bundled with esbuild into `docs/play/components/whisper/whisper-web.js`,
+  1.5 MB, fetched only when somebody transcribes. No build step at runtime, no CDN.
+- **`js/whisper-runtime.js`** registers `window.TaskMeetWhisperRuntime` and seeds the
+  runtime's own model store with the bytes TaskMeet already verified, so the 30 MB is
+  never downloaded twice and never fetched from a host that forbids our origin.
+- **The model is committed**, as you chose: `docs/play/components/ggml-tiny-q5_1.bin`,
+  30.7 MB, so the live Pages site can serve it.
+
+### Fixed
+
+- **The service worker was deleting the component cache on every update.** Its activate
+  handler cleared every cache except the shell's, which threw away a 30 MB model each
+  time the app version changed. It now only clears caches it owns.
+
+### Still broken, stated plainly
+
+- **Audio does not reach the model yet.** The model installs (verified: 32,152,673
+  bytes, digest matches, `status()` reports ready), the runtime bundle loads, and the
+  call fails at the handoff with an empty buffer — `That recording is empty` — although
+  the same file decodes fine when read directly in the page. That is the one defect
+  left, and transcription is not claimed to work until it is fixed.
+
+### Verified
+
+- `node tests/test.mjs` — 139 checks.
+- `node scripts/smoke.mjs` — 75; `node scripts/smoke-extra.mjs` — 8.
+- In the browser: model installed and reported ready with the runtime present.
+
 ## 1.24.0 — 30 November 2026
 
 The speech model is real, verified and pinned. The runtime is the one piece still missing,
