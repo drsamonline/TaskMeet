@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.27.0 — 30 November 2026
+
+The transcription blockers are now diagnosed rather than guessed, and one of them is the
+host, not the code.
+
+### Found
+
+- **The runtime aborts because the page is not cross-origin isolated.** whisper.cpp in
+  WebAssembly uses threads, which need `SharedArrayBuffer`, which a browser only provides
+  with `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy:
+  require-corp`. Without them: `Aborted(). Build with -sASSERTIONS for more info.` With
+  both headers added to a local server, the abort disappeared — measured, not assumed.
+  **GitHub Pages cannot send response headers**, so transcription cannot run there.
+- **The next blocker is the bundle format.** With isolation on, emscripten resolves
+  `new URL('./main.js', import.meta.url)`; in a plain IIFE that base is undefined and the
+  error becomes `Failed to construct 'URL': Invalid URL`. Bundling as an ES module and
+  loading it with `<script type="module">` fixes it.
+- **The quantised model was not the problem.** Switching q5_1 for the unquantised
+  `ggml-tiny.bin` (74.1 MB, digest `be07e048…1b21`) changed nothing, which is how the
+  isolation cause was isolated.
+
+### Changed
+
+- The catalog now points at the unquantised model, which every whisper.cpp build reads.
+- `docs/play/components/README.md` records both requirements with the evidence.
+
+### Still not working
+
+- No transcript has been produced, and the app still says the runtime is not part of this
+  build (`VERIFIED = false`). Running it needs a host that sets two headers — Netlify,
+  Cloudflare Pages, or the Electron build — plus the ESM rebundle.
+
+### Verified
+
+- `node tests/test.mjs` — 139 checks; `node scripts/smoke.mjs` — 75; `smoke:extra` — 8.
+
 ## 1.26.0 — 30 November 2026
 
 The two real blockers behind transcription are fixed. The handshake between the app and

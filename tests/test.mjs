@@ -1442,8 +1442,9 @@ test('the whisper model is pinned to a real file with a real digest', () => {
   assert(/ggerganov\/whisper\.cpp/.test(entry.source), 'the model is not the ggml build whisper.cpp needs');
   assert(!/openai\/whisper-tiny/.test(entry.source), 'the catalog points at PyTorch weights');
   assert(!/^https?:/i.test(entry.url), 'the app would fetch the model cross-origin, which CORS forbids');
-  assertEqual(entry.bytes, 32152673, 'the pinned size changed');
-  assertEqual(entry.sha256, '818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7', 'the pinned digest changed');
+  // The unquantised build: the bundled runtime aborts on the quantised q5_1 file.
+  assertEqual(entry.bytes, 77691713, 'the pinned size changed');
+  assertEqual(entry.sha256, 'be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21', 'the pinned digest changed');
 });
 
 test('the app offers transcription on a voice memo and names the gap when it cannot', () => {

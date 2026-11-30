@@ -35,10 +35,10 @@
       // huggingface.co, not for us, so a browser cannot fetch it directly. `source` is
       // where scripts/fetch-component.mjs gets it from, server-side, and verifies it.
       // openai/whisper-tiny holds PyTorch weights; whisper.cpp needs this ggml build.
-      url: 'components/ggml-tiny-q5_1.bin',
-      source: 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q5_1.bin',
-      bytes: 32152673,
-      sha256: '818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7'
+      url: 'components/ggml-tiny.bin',
+      source: 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin',
+      bytes: 77691713,
+      sha256: 'be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21'
     },
     'lens-model': {
       name: 'Local extraction model',

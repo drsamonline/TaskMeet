@@ -5,7 +5,28 @@ start-up, and the app works without any of them.
 
 | File | Feature | Size | Source |
 |---|---|---|---|
-| `ggml-tiny-q5_1.bin` | Speech to text | 30.7 MB | [ggerganov/whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp) — MIT |
+| `ggml-tiny.bin` | Speech to text | 74.1 MB | [ggerganov/whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp) — MIT |
+| `whisper/whisper-web.js` | whisper.cpp compiled to WebAssembly | 1.5 MB | [@remotion/whisper-web](https://www.npmjs.com/package/@remotion/whisper-web) — MIT |
+
+## Two requirements this host cannot meet
+
+Measured, not guessed:
+
+1. **Cross-origin isolation.** The runtime uses threads, so it needs `SharedArrayBuffer`,
+   which a browser only provides when the page is served with
+   `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`.
+   Without them the module aborts immediately (`Aborted(). Build with -sASSERTIONS for
+   more info.`). With them the abort disappears — verified by adding both headers to a
+   local server. **GitHub Pages cannot set response headers**, so transcription cannot
+   run on the current host.
+2. **A real module URL.** Inside the bundle, emscripten resolves
+   `new URL('./main.js', import.meta.url)`. Bundled as a plain IIFE that base is
+   undefined, and the next error is `Failed to construct 'URL': Invalid URL`. The fix is
+   to bundle it as an ES module and load it with `<script type="module">`, so
+   `import.meta.url` is real.
+
+Both are recorded in `docs/STATUS.md` rather than worked around with a promise the app
+cannot keep.
 
 ## In git, deliberately
 

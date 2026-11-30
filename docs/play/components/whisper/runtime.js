@@ -77,8 +77,11 @@
     const data = event.data || {};
     if (data.type !== 'transcribe') return;
     try {
+      console.log('SBX: got transcribe, model', data.model?.byteLength, 'audio', data.audio?.byteLength);
       await seed(new Uint8Array(data.model));
+      console.log('SBX: model seeded');
       const waveform = await toSixteenKhz(data.audio);
+      console.log('SBX: waveform', waveform.length);
       if (!waveform.length) throw new Error('That recording has no audio in it.');
       const result = await bundle.WhisperWeb.transcribe({
         channelWaveform: waveform,
