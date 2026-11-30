@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.22.0 — 30 November 2026
+
+P2, the team ledger: a decision log worth sharing, and nothing else.
+
+### Added
+
+- **Share the decision log.** Settings → *Export a ledger* writes a `.tmledger` file
+  containing the decisions only — number, title, status, date, owner, the recorded
+  reason, what it supersedes, the review date. Notes, tasks, reminders and attachments
+  never enter the file, which is enforced by building each row from an explicit field
+  list rather than by copying the record.
+- **Open a shared ledger.** It opens read-only, with a filter across title, reason,
+  owner and number, a status filter, and a summary line ("4 of 4 · 2 accepted · 1
+  proposed"). *Add to my ledger* is add-only: an existing decision number is never
+  rewritten, so importing a colleague's log cannot change your record of a decision.
+- The file is sealed with a checksum, so an edit made after export is reported as
+  corrupt instead of being read as fact.
+
+### Verified
+
+- `node tests/test.mjs` — 129 checks: a ledger carries no notes, tasks, reminders or
+  attachment text; a sealed ledger parses and an edited one is refused; the summary
+  counts and the filters behave.
+- In the browser: exported a 1,308-byte ledger from one profile and opened it in
+  another — four rows, correct summary, "okta" narrowed it to one; then *Add to my
+  ledger* added four and left an existing DR-0001 untouched ("Nothing existing was
+  changed").
+- `node scripts/smoke.mjs` — 75; `node scripts/smoke-extra.mjs` — 7.
+
 ## 1.21.0 — 30 November 2026
 
 Your four answers, built: on-device transcription chosen, Electron and an unsigned APK

@@ -4,7 +4,7 @@ The pending page. Every row is a claim with the command that proves it. Run the 
 
 Repo: <https://github.com/drsamonline/TaskMeet> · App: `docs/play/` · Landing: `docs/index.html` · Release: [v1.0.0](https://github.com/drsamonline/TaskMeet/releases/tag/v1.0.0)
 
-_Updated: 29 November 2026 · release 1.21.0 · 104 tracked files_
+_Updated: 29 November 2026 · release 1.22.0 · 105 tracked files_
 
 ## 1. Done
 
@@ -120,6 +120,7 @@ _Updated: 29 November 2026 · release 1.21.0 · 104 tracked files_
 | 108 | Optional component downloads (cache, digest, progress, remove) | unit → 3 checks; catalog holds whisper and lens with sizes and purposes |
 | 109 | Electron shell with isolation and link handling | unit → shell settings asserted from `desktop/main.js` |
 | 110 | Unsigned APK path via Capacitor | unit → config asserted; built by `mobile.yml`, **not verified here** |
+| 111 | Team ledger: export, read-only viewer, add-only import | unit → 3 checks (no private data, seal + tamper, summary + filters); browser → exported 1,308 bytes, opened in another profile, filtered to 1 row, added 4 without touching an existing DR-0001 |
 
 ## 2. Left — blocked on a human or a credential
 

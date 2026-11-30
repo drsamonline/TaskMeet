@@ -130,7 +130,7 @@ test('service-worker precache matches the files on disk', () => {
   assert(missing.length === 0, `precached but absent: ${missing.join(', ')}`);
   // and the reverse: a JS/CSS file on disk that is never cached is invisible offline
   const onDisk = ['js/app.js', 'js/microgpt.js', 'js/pwa.js', 'js/search-index.js', 'js/ics.js',
-    'js/markdown.js', 'js/undo.js', 'js/action-parse.js', 'js/vault.js', 'js/search-store.js', 'js/format.js', 'js/icons.js', 'js/crypto.js', 'js/themes.js', 'js/extract.js', 'js/recorder.js', 'js/components.js',
+    'js/markdown.js', 'js/undo.js', 'js/action-parse.js', 'js/vault.js', 'js/search-store.js', 'js/format.js', 'js/icons.js', 'js/crypto.js', 'js/themes.js', 'js/extract.js', 'js/recorder.js', 'js/components.js', 'js/ledger.js',
     'js/theme-art.js', 'js/theme-experiences.js', 'css/tailwind.css', 'css/polish.css', 'css/print.css'];
   const uncached = onDisk.filter(file => !assets.includes(file));
   assert(uncached.length === 0, `not precached: ${uncached.join(', ')}`);
@@ -251,6 +251,7 @@ const Themes = await loadModule('themes.js', 'TaskMeetThemes');
 const Extract = await loadModule('extract.js', 'TaskMeetExtract');
 const Recorder = await loadModule('recorder.js', 'TaskMeetRecorder');
 const Components = await loadModule('components.js', 'TaskMeetComponents');
+const Ledger = await loadModule('ledger.js', 'TaskMeetLedger');
 // The vendored bundle publishes onto window, like the app modules do.
 await import(pathToFileURL(path.join(APP, 'js', 'vendor', 'jszip.min.js')).href);
 const JSZip = globalThis.window.JSZip;
@@ -1276,6 +1277,57 @@ test('both packaging workflows exist and upload what they build', () => {
   });
   const mobile = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'mobile.yml'), 'utf8');
   assert(/assembleDebug/.test(mobile), 'the mobile workflow does not build a debug apk');
+});
+
+/* ---- the team ledger ---- */
+const sampleVault = () => ({
+  decisions: [
+    ['DR-0002', 'Use Okta for SSO', 'Accepted', '2026-11-04', 'Maya', 'Existing enterprise agreement', { supersedes: 'DR-0001', reviewDue: '2027-05-04' }],
+    ['DR-0003', 'Extend the pilot', 'Proposed', '2026-11-20', 'Priya', '', {}],
+    ['DR-0001', 'Use Auth0 for SSO', 'Accepted', '2026-03-10', 'Maya', 'Fastest to ship', {}]
+  ],
+  inbox: [{ id: 'n1', text: 'a private note', type: 'Note', date: 'd' }],
+  tasks: [{ id: 't1', text: 'a private task', done: false }],
+  reminders: [{ id: 1, text: 'a private reminder' }],
+  storyMedia: [{ id: 'm1', name: 'contract.docx', text: 'a private document' }]
+});
+
+test('a ledger carries decisions and nothing else', () => {
+  const ledger = Ledger.build(sampleVault(), { exportedBy: 'Sohil', app: 'TaskMeet' });
+  assertEqual(ledger.format, 'taskmeet-ledger', 'the format marker is wrong');
+  assertEqual(ledger.decisions.length, 3, 'wrong number of decisions');
+  const text = Ledger.serialize(ledger);
+  ['a private note', 'a private task', 'a private reminder', 'a private document'].forEach(secret => {
+    assert(!text.includes(secret), `private data leaked into the ledger: ${secret}`);
+  });
+  assert(text.includes('Use Okta for SSO'), 'the decisions are missing');
+});
+
+test('a ledger is sealed, and an edited one is refused', () => {
+  const sealed = Ledger.serialize(Ledger.build(sampleVault(), {}));
+  assertEqual(Ledger.parse(sealed).state, 'ok', 'a sealed ledger did not parse');
+  assertEqual(Ledger.parse(sealed).ledger.decisions.length, 3, 'the decisions were lost');
+  const tampered = sealed.replace('Use Okta for SSO', 'Use Okta for free');
+  assertEqual(Ledger.parse(tampered).state, 'corrupt', 'an edited ledger passed');
+  assertEqual(Ledger.parse('{"format":"taskmeet-ledger","decisions":[]}').state, 'ok', 'an unsealed ledger was refused');
+  assertEqual(Ledger.parse('not json').state, 'corrupt', 'junk passed');
+  assertEqual(Ledger.parse('').state, 'empty', 'empty was not empty');
+  assertEqual(Ledger.parse(JSON.stringify({ format: 'taskmeet-vault', decisions: [] })).state, 'corrupt', 'a vault file was read as a ledger');
+});
+
+test('the summary counts what a reader needs, and the filter narrows it', () => {
+  const ledger = Ledger.build(sampleVault(), {});
+  const summary = Ledger.summarize(ledger);
+  assertEqual(summary.total, 3, 'total');
+  assertEqual(summary.accepted, 2, 'accepted');
+  assertEqual(summary.proposed, 1, 'proposed');
+  assertEqual(summary.superseded, 1, 'superseded');
+  assertEqual(summary.people, ['Maya', 'Priya'], 'people');
+  assertEqual(Ledger.rows(ledger, { query: 'okta' }).length, 1, 'search by title');
+  assertEqual(Ledger.rows(ledger, { query: 'enterprise agreement' }).length, 1, 'search by reason');
+  assertEqual(Ledger.rows(ledger, { query: 'maya' }).length, 2, 'search by owner');
+  assertEqual(Ledger.rows(ledger, { status: 'proposed' }).length, 1, 'filter by status');
+  assertEqual(Ledger.rows(ledger, { status: 'all' }).length, 3, 'no filter');
 });
 
 /* ------------------------------------------------------------------ */

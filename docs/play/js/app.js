@@ -405,6 +405,70 @@
     renderNotificationBadge();
   }
 
+  // ---- the team ledger -----------------------------------------------------
+  // A read-only extract of the decisions, sealed so an edit is visible. Notes, tasks,
+  // attachments and reminders never leave the vault.
+  function exportLedger() {
+    const ledger = window.TaskMeetLedger.build(state, {
+      exportedBy: state.profile?.name || '',
+      app: 'TaskMeet'
+    });
+    const blob = new Blob([window.TaskMeetLedger.serialize(ledger)], { type: 'application/json' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `taskmeet-ledger-${new Date().toISOString().slice(0, 10)}.tmledger`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+    notify(`Exported ${ledger.decisions.length} decision(s) as a read-only ledger.`);
+  }
+
+  let openLedger = null;
+
+  function renderLedgerViewer(query = '', status = 'all') {
+    const body = $('#ledgerViewerBody');
+    if (!body || !openLedger) return;
+    const rows = window.TaskMeetLedger.rows(openLedger, { query, status });
+    const summary = window.TaskMeetLedger.summarize(openLedger);
+    body.innerHTML = rows.length
+      ? rows.map(row => `<div class="border-b border-[var(--color-line)] py-2 last:border-0"><div class="flex flex-wrap items-baseline gap-2"><span class="font-mono text-[10px] on-accent-soft">${escapeHTML(row.id)}</span><span class="text-[12px] font-semibold">${escapeHTML(row.title)}</span><span class="rounded-full border border-[var(--color-line)] px-1.5 text-[9px] on-accent-soft">${escapeHTML(row.status)}</span></div><p class="mt-1 mb-0 text-[10px] on-accent-soft">${escapeHTML([row.date, row.owner && `owner ${row.owner}`, row.supersedes && `supersedes ${row.supersedes}`].filter(Boolean).join(' · '))}</p>${row.rationale ? `<p class="mt-1 mb-0 text-[11px]">${escapeHTML(row.rationale)}</p>` : ''}</div>`).join('')
+      : '<p class="m-0 text-[11px] on-accent-soft">No decisions match.</p>';
+    const count = $('#ledgerViewerCount');
+    if (count) count.textContent = `${rows.length} of ${summary.total} · ${summary.accepted} accepted · ${summary.proposed} proposed`;
+  }
+
+  async function openSharedLedger(file) {
+    const text = await file.text();
+    const parsed = window.TaskMeetLedger.parse(text);
+    if (parsed.state === 'corrupt') { notify('That file is not a readable TaskMeet ledger, or it was edited after export.'); return; }
+    if (parsed.state === 'empty') { notify('That file is empty.'); return; }
+    openLedger = parsed.ledger;
+    const summary = window.TaskMeetLedger.summarize(openLedger);
+    openModal('Shared decision log', `<p class="mt-0 text-[11px] on-accent-soft">Read-only. Exported${openLedger.exportedBy ? ` by ${escapeHTML(openLedger.exportedBy)}` : ''} on ${escapeHTML(String(openLedger.exportedAt).slice(0, 10))}. It carries decisions only — no notes, tasks or attachments.</p><div class="mt-2 flex flex-wrap items-center gap-2"><input id="ledgerViewerSearch" class="min-w-0 flex-1 rounded-lg border border-[var(--color-line)] px-2.5 py-1.5 text-[11px]" placeholder="Filter by title, reason, owner or number" aria-label="Filter the shared ledger"><select id="ledgerViewerStatus" class="rounded-lg border border-[var(--color-line)] px-2 py-1.5 text-[11px]" aria-label="Filter by status"><option value="all">All</option><option value="accepted">Accepted</option><option value="proposed">Proposed</option></select></div><p id="ledgerViewerCount" class="mt-2 mb-0 text-[10px] on-accent-soft"></p><div id="ledgerViewerBody" class="mt-2 max-h-[40vh] overflow-y-auto"></div><div class="mt-4 flex flex-wrap justify-end gap-2"><button id="ledgerClose" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Close</button><button id="ledgerAdd" type="button" class="rounded-lg bg-[var(--color-primary)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary-contrast)]">Add ${summary.total} decision(s) to my ledger</button></div>`);
+    renderLedgerViewer();
+    $('#ledgerClose').onclick = () => { openLedger = null; closeModal(); };
+    $('#ledgerViewerSearch').oninput = event => renderLedgerViewer(event.target.value, $('#ledgerViewerStatus').value);
+    $('#ledgerViewerStatus').onchange = event => renderLedgerViewer($('#ledgerViewerSearch').value, event.target.value);
+    $('#ledgerAdd').onclick = () => {
+      // Add-only: an existing decision number is left as it is, so importing a shared
+      // log can never rewrite your own record.
+      let added = 0;
+      const known = new Set(state.decisions.map(decision => String(decision[0])));
+      (openLedger.decisions || []).forEach(row => {
+        if (known.has(row.id)) return;
+        state.decisions.push([row.id, row.title, row.status, row.date, row.owner, row.rationale, { supersedes: row.supersedes, reviewDue: row.reviewDue, confidence: row.confidence }]);
+        known.add(row.id);
+        added += 1;
+      });
+      save();
+      renderStats();
+      renderDecisionList();
+      renderRadar();
+      openLedger = null;
+      closeModal();
+      notify(added ? `Added ${added} decision(s). Nothing existing was changed.` : 'Every decision in that file is already in your ledger.');
+    };
+  }
+
   async function downloadVaultBackup() {
     const includeFiles = Boolean($('#backupIncludeFiles')?.checked) && (state.storyMedia || []).length > 0;
     if (!includeFiles) {
@@ -1817,13 +1881,20 @@
   function bindVaultBackup() {
     const section = document.createElement('section');
     section.className = 'rounded-2xl bg-white border border-[var(--color-line)] p-5 lg:col-span-2';
-    section.innerHTML = '<h2 class="m-0 font-heading text-[15px] font-bold">Vault backup</h2><p class="mt-1 text-[10px] on-accent-soft">Export or restore your notes, decisions, tasks, and preferences. Attachments are stored separately in this browser and are not included.</p><div class="mt-3 flex flex-wrap gap-2"><button id="exportVault" type="button" class="rounded-lg bg-[var(--color-primary)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary-contrast)]">Download backup</button><button id="importVault" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Restore backup</button><label class="flex items-center gap-2 rounded-lg border border-[var(--color-line)] px-3 py-2 text-[10px] font-semibold on-accent-soft"><input id="backupIncludeFiles" type="checkbox" class="accent-[var(--color-primary)]">Include attachment files (.zip)</label><input id="vaultBackupFile" type="file" accept="application/json,.json,application/zip,.zip" class="sr-only" aria-label="Choose a TaskMeet backup"></div><div class="mt-4 border-t border-[var(--color-line)] pt-4"><h3 class="m-0 text-[12px] font-semibold">Markdown</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">One .md file per decision and per note, plus a tasks and reminders index, with the structured fields in front matter. A ZIP, built on this device.</p><div class="flex flex-wrap gap-2"><button id="exportMarkdown" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export Markdown (.zip)</button><button id="exportCsv" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export ledger (.csv)</button><button id="printView" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Print this view</button></div></div><div class="mt-4 border-t border-[var(--color-line)] pt-4"><h3 class="m-0 text-[12px] font-semibold">Encryption</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">Optional. Encrypts the vault in this browser with a passphrase it never stores. Losing the passphrase loses the vault.</p><p id="encryptionState" class="mt-0 mb-2 text-[10px] on-accent-soft"></p><div class="flex flex-wrap gap-2"><button id="encryptVault" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Encrypt this vault</button><button id="decryptVault" type="button" hidden class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-danger)]">Remove encryption</button></div><div class="mt-4 border-t border-[var(--color-line)] pt-4"><h3 class="m-0 text-[12px] font-semibold">Move this vault to another device</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">Exports one encrypted file. Carry it with your own Drive, a stick, or a message to yourself; there is no account and nothing runs in the background.</p><div class="flex flex-wrap gap-2"><button id="exportTransfer" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export encrypted file</button><input id="importTransferFile" type="file" accept=".tmvault,application/json" class="sr-only" aria-label="Choose an encrypted vault file to import"><button id="importTransfer" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Import from a file</button></div></div><div class="mt-4 border-t border-[var(--color-line)] pt-4"><h3 class="m-0 text-[12px] font-semibold">Calendar</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">Open reminders and decision review dates as an .ics file. Import it into Google Calendar, Apple Calendar, or Outlook — the file is built on this device.</p><div class="flex flex-wrap gap-2"><button id="exportCalendar" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export calendar (.ics)</button><button id="importCalendar" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Import calendar (.ics)</button><input id="calendarFile" type="file" accept="text/calendar,.ics" class="sr-only" aria-label="Choose a calendar file to import"><button id="installApp" type="button" hidden class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Install as an app</button></div><p id="offlineStatus" class="mt-2 mb-0 text-[10px] on-accent-soft"></p><p id="storageUsage" class="mt-1 mb-0 text-[10px] on-accent-soft"></p></div>';
+    section.innerHTML = '<h2 class="m-0 font-heading text-[15px] font-bold">Vault backup</h2><p class="mt-1 text-[10px] on-accent-soft">Export or restore your notes, decisions, tasks, and preferences. Attachments are stored separately in this browser and are not included.</p><div class="mt-3 flex flex-wrap gap-2"><button id="exportVault" type="button" class="rounded-lg bg-[var(--color-primary)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary-contrast)]">Download backup</button><button id="importVault" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Restore backup</button><label class="flex items-center gap-2 rounded-lg border border-[var(--color-line)] px-3 py-2 text-[10px] font-semibold on-accent-soft"><input id="backupIncludeFiles" type="checkbox" class="accent-[var(--color-primary)]">Include attachment files (.zip)</label><input id="vaultBackupFile" type="file" accept="application/json,.json,application/zip,.zip" class="sr-only" aria-label="Choose a TaskMeet backup"></div><div class="mt-4 border-t border-[var(--color-line)] pt-4"><h3 class="m-0 text-[12px] font-semibold">Markdown</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">One .md file per decision and per note, plus a tasks and reminders index, with the structured fields in front matter. A ZIP, built on this device.</p><div class="flex flex-wrap gap-2"><button id="exportMarkdown" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export Markdown (.zip)</button><button id="exportCsv" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export ledger (.csv)</button><button id="printView" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Print this view</button></div></div><div class="mt-4 border-t border-[var(--color-line)] pt-4"><h3 class="m-0 text-[12px] font-semibold">Encryption</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">Optional. Encrypts the vault in this browser with a passphrase it never stores. Losing the passphrase loses the vault.</p><p id="encryptionState" class="mt-0 mb-2 text-[10px] on-accent-soft"></p><div class="flex flex-wrap gap-2"><button id="encryptVault" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Encrypt this vault</button><button id="decryptVault" type="button" hidden class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-danger)]">Remove encryption</button></div><div class="mt-4 border-t border-[var(--color-line)] pt-4"><h3 class="m-0 text-[12px] font-semibold">Share the decision log</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">A read-only ledger of your decisions: number, title, status, date, owner and the recorded reason. Notes, tasks and attachments never leave the vault.</p><div class="flex flex-wrap gap-2"><button id="exportLedger" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export a ledger</button><input id="openLedgerFile" type="file" accept=".tmledger,application/json" class="sr-only" aria-label="Choose a shared ledger file to read"><button id="openLedger" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Open a shared ledger</button></div></div><div class="mt-4 border-t border-[var(--color-line)] pt-4"><h3 class="m-0 text-[12px] font-semibold">Move this vault to another device</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">Exports one encrypted file. Carry it with your own Drive, a stick, or a message to yourself; there is no account and nothing runs in the background.</p><div class="flex flex-wrap gap-2"><button id="exportTransfer" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export encrypted file</button><input id="importTransferFile" type="file" accept=".tmvault,application/json" class="sr-only" aria-label="Choose an encrypted vault file to import"><button id="importTransfer" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Import from a file</button></div></div><div class="mt-4 border-t border-[var(--color-line)] pt-4"><h3 class="m-0 text-[12px] font-semibold">Calendar</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">Open reminders and decision review dates as an .ics file. Import it into Google Calendar, Apple Calendar, or Outlook — the file is built on this device.</p><div class="flex flex-wrap gap-2"><button id="exportCalendar" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export calendar (.ics)</button><button id="importCalendar" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Import calendar (.ics)</button><input id="calendarFile" type="file" accept="text/calendar,.ics" class="sr-only" aria-label="Choose a calendar file to import"><button id="installApp" type="button" hidden class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Install as an app</button></div><p id="offlineStatus" class="mt-2 mb-0 text-[10px] on-accent-soft"></p><p id="storageUsage" class="mt-1 mb-0 text-[10px] on-accent-soft"></p></div>';
     const settingsGrid = $('#alternateView .max-w-\\[820px\\]');
     if (!settingsGrid || $('#exportVault')) return;
     settingsGrid.append(section);
     $('#exportVault').onclick = downloadVaultBackup;
     $('#importVault').onclick = () => $('#vaultBackupFile').click();
     $('#exportCalendar').onclick = exportCalendar;
+    $('#exportLedger').onclick = () => exportLedger();
+    $('#openLedger').onclick = () => $('#openLedgerFile').click();
+    $('#openLedgerFile').onchange = async event => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      try { await openSharedLedger(file); } catch (error) { notify(error.message || 'Could not read that ledger.'); }
+    };
     $('#exportTransfer').onclick = () => exportEncryptedVault().catch(error => notify(error.message || 'Could not export.'));
     $('#importTransfer').onclick = () => $('#importTransferFile').click();
     $('#importTransferFile').onchange = async event => {
