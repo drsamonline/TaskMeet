@@ -124,7 +124,7 @@ test('service-worker precache matches the files on disk', () => {
   assert(missing.length === 0, `precached but absent: ${missing.join(', ')}`);
   // and the reverse: a JS/CSS file on disk that is never cached is invisible offline
   const onDisk = ['js/app.js', 'js/microgpt.js', 'js/pwa.js', 'js/search-index.js', 'js/ics.js',
-    'js/markdown.js', 'js/undo.js', 'js/action-parse.js', 'js/vault.js', 'js/search-store.js', 'js/format.js', 'js/icons.js', 'js/crypto.js',
+    'js/markdown.js', 'js/undo.js', 'js/action-parse.js', 'js/vault.js', 'js/search-store.js', 'js/format.js', 'js/icons.js', 'js/crypto.js', 'js/themes.js',
     'js/theme-art.js', 'js/theme-experiences.js', 'css/tailwind.css', 'css/polish.css', 'css/print.css'];
   const uncached = onDisk.filter(file => !assets.includes(file));
   assert(uncached.length === 0, `not precached: ${uncached.join(', ')}`);
@@ -241,6 +241,7 @@ await loadModule('search-index.js', 'TaskMeetSearch');
 const SearchStore = await loadModule('search-store.js', 'TaskMeetSearchStore');
 const Format = await loadModule('format.js', 'TaskMeetFormat');
 const Crypto = await loadModule('crypto.js', 'TaskMeetCrypto');
+const Themes = await loadModule('themes.js', 'TaskMeetThemes');
 
 const vault = {
   decisions: [
@@ -1022,6 +1023,37 @@ test('the lock screen and its controls exist in the shell', () => {
   const app = fs.readFileSync(path.join(APP, 'js', 'app.js'), 'utf8');
   assert(/encryptVault/.test(app) && /decryptVault/.test(app), 'the settings controls are missing');
   assert(/if \(vaultLocked\) \{/.test(app), 'save() does not refuse to write over a locked vault');
+});
+
+/* ---- the theme set ---- */
+test('the theme set is six, and every alias points at one of them', () => {
+  const themes = Themes;
+  assertEqual(themes.catalog.length, 6, 'the catalog is not six themes');
+  const ids = themes.ids();
+  assertEqual(ids, ['garden', 'night', 'ocean', 'clay', 'galaxy', 'highcontrast'], 'unexpected ids');
+  Object.entries(themes.aliases).forEach(([from, to]) => {
+    assert(ids.includes(to), `alias ${from} -> ${to} does not point at a surviving theme`);
+    assert(!ids.includes(from), `alias ${from} is also a surviving id`);
+  });
+});
+
+test('a retired theme resolves to its survivor and an unknown one to the default', () => {
+  assertEqual(Themes.resolve('minecraft'), 'garden', 'minecraft');
+  assertEqual(Themes.resolve('xp'), 'ocean', 'xp');
+  assertEqual(Themes.resolve('cyberpunk'), 'galaxy', 'cyberpunk');
+  assertEqual(Themes.resolve('night'), 'night', 'a surviving id was changed');
+  assertEqual(Themes.resolve('nonsense'), 'garden', 'an unknown id did not fall back');
+  assertEqual(Themes.resolve(''), 'garden', 'empty did not fall back');
+  assertEqual(Themes.resolve(null), 'garden', 'null did not fall back');
+});
+
+test('every catalog entry is complete', () => {
+  Themes.catalog.forEach(([id, mark, name, description, swatches]) => {
+    assert(/^[a-z]+$/.test(id), `${id} is not a plain id`);
+    assert(mark && name && description, `${id} is missing a label`);
+    assertEqual(swatches.length, 3, `${id} does not have three swatches`);
+    swatches.forEach(colour => assert(/^#[0-9a-f]{6}$/i.test(colour), `${id} has a malformed colour ${colour}`));
+  });
 });
 
 /* ------------------------------------------------------------------ */

@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.16.0 — 30 November 2026
+
+The theme set is curated, as proposed and approved.
+
+### Changed
+
+- **Fifteen themes became six.** The set mixed moods (garden, night) with operating
+  systems (win11, xp, aero) and games (minecraft, roblox, cod); a person could not tell
+  what "aurora" meant next to "aero", and every theme cost its own contrast work, art
+  treatment and dark/light answer. What remains answers a different need each:
+  `garden` (default), `night` (low light), `ocean` (cool), `clay` (warm), `galaxy`
+  (expressive dark), `highcontrast` (legibility).
+- **Every retired id maps to the nearest survivor** in `js/themes.js`, so a vault saved
+  under "minecraft" opens in "garden" rather than falling back silently. The catalog
+  and the alias table moved out of `app.js` so they can be tested.
+- The theme CSS for the retired themes stays in the stylesheet for now: removing ~1,000
+  lines of theme rules is a separate change with its own visual risk, and the ids are
+  unreachable from the picker.
+
+### Verified
+
+- axe clean on all six surviving themes, applied and measured one at a time.
+- `node tests/test.mjs` — 106 checks, including three for the theme set (six ids, every
+  alias pointing at a survivor, every catalog entry complete).
+- `node scripts/smoke.mjs` — 75 checks; `node scripts/smoke-extra.mjs` — 6.
+
 ## 1.15.0 — 30 November 2026
 
 Fifteenth batch, on your decisions: encryption in, but optional; terms written for

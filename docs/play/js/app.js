@@ -143,37 +143,14 @@
   // Use a fresh onboarding flag so older saved previews still get the welcome tour.
   state.welcomeGuideSeen = state.welcomeGuideSeen === true;
   // A concise set of genuinely different looks; older saved choices map to the closest style.
-  const THEME_CATALOG = [
-    ['garden', '❀', 'Garden', 'Sage, calm, and natural', ['#176b55', '#d8eadf', '#f4f8f3']],
-    ['ocean', '🌊', 'Ocean', 'Cool blue with a flowing, airy feel', ['#286d82', '#c7e0e8', '#edf6f8']],
-    ['clay', '☀️', 'Clay', 'Warm terracotta and sunlit paper', ['#a85e3c', '#e8c7ad', '#faf1e8']],
-    ['night', '🌙', 'Night', 'Deep forest tones for low-light work', ['#78b59b', '#35453c', '#202925']],
-    ['win11', '▦', 'Glass', 'Soft blue acrylic and crisp surfaces', ['#0878d4', '#cbe4fb', '#f3f6fb']],
-    ['nokia', '◆', 'Color tiles', 'Bright, playful blocks of color', ['#e84a58', '#1eaaa3', '#f0f3f2']],
-    ['galaxy', '✦', 'Galaxy', 'Cosmic violet on a midnight canvas', ['#ac8cff', '#38245d', '#0c1020']],
-    ['anime', '🌸', 'Sakura', 'Blush pink with a soft illustrated mood', ['#d65391', '#f8c8df', '#fff1f7']],
-    ['cyberpunk', '⚡', 'Neon', 'High-energy magenta after dark', ['#ff43d1', '#302040', '#120d1b']],
-    ['newsroom', '📰', 'Editorial', 'Ink, warm paper, and signal red', ['#b13c38', '#e8ded1', '#f8f5ef']],
-    ['highcontrast', '◐', 'High contrast', 'Bold edges and easy-to-read controls', ['#064fc4', '#d7e4ff', '#ffffff']],
-    ['blueprint', '📐', 'Blueprint', 'Drafting-table blue with a subtle grid', ['#1764af', '#c9def5', '#eef5ff']],
-    ['coffee', '☕', 'Coffee', 'Roasted browns and paper warmth', ['#81583f', '#e3cbb4', '#f8f1e8']],
-    ['retro', '📼', 'Retro', 'Analog warmth with a nostalgic finish', ['#d85b37', '#efc378', '#fff3dc']],
-    ['waterfall', '💧', 'Waterfall', 'Mist, stone, and cool flowing blue', ['#267e9c', '#c8e9f1', '#eef9fb']]
-  ];
-  const THEME_ALIASES = {
-    win10:'win11', aero:'win11', xp:'win11', nature:'garden', forest:'garden', wellness:'garden', home:'garden', village:'garden',
-    waterfall:'waterfall', beach:'ocean', arctic:'ocean', oceanic:'ocean', globe:'ocean', doctor:'ocean', atoms:'ocean',
-    desert:'clay', sunset:'clay', teacher:'clay', town:'clay', car:'clay',
-    dark:'night', gamer:'cyberpunk', arcade:'cyberpunk', pixel:'cyberpunk', programmer:'cyberpunk', hacker:'cyberpunk', bolt:'cyberpunk',
-    tech:'blueprint', professional:'blueprint', city:'blueprint', train:'blueprint', bus:'blueprint', physics:'blueprint', maths:'blueprint', superpower:'blueprint',
-    sakura:'anime', pastel:'anime', lavender:'anime', studio:'anime', abstract:'anime', iconic:'anime', largeicon:'anime',
-    minimal:'highcontrast', minimalicon:'highcontrast', textonly:'highcontrast', micro:'highcontrast', retrobw:'highcontrast',
-    aurora:'galaxy', moon:'galaxy', wizard:'galaxy', rocket:'galaxy', villain:'galaxy', horror:'galaxy', zombie:'galaxy', apocalypse:'galaxy',
-    samurai:'newsroom', ninja:'newsroom', mortalkombat:'newsroom', streetfighter:'newsroom', minecraft:'garden', roblox:'nokia', cod:'night',
-    atoms:'ocean', waterfall:'waterfall', retro:'retro', coffee:'coffee'
-  };
+  // The theme set lives in js/themes.js: six themes, with every retired id mapped to
+  // the survivor that reads closest.
+  const THEME_CATALOG = window.TaskMeetThemes
+    ? window.TaskMeetThemes.catalog
+    : [['garden', '❀', 'Garden', 'Sage, calm, and natural', ['#176b55', '#d8eadf', '#f4f8f3']]];
+  const THEME_ALIASES = window.TaskMeetThemes ? window.TaskMeetThemes.aliases : {};
   const availableThemes = THEME_CATALOG.map(([id]) => id);
-  state.mood = THEME_ALIASES[state.mood] || (availableThemes.includes(state.mood) ? state.mood : 'garden');
+  state.mood = window.TaskMeetThemes ? window.TaskMeetThemes.resolve(state.mood) : 'garden';
   state.features = { decisions: true, tasks: true, story: true, attachments: true, reminders: true, ...(state.features || {}) };
 
   if (window.TaskMeetUndo) {

@@ -1,13 +1,13 @@
 {
   "note": "A digest of the rendered DOM per view (digits normalised), written by npm run screenshots. Compare with npm run screenshots:check. It is not a pixel diff: PNG bytes differ per platform and per run.",
-  "capturedAt": "2026-11-29T18:14:06.544Z",
+  "capturedAt": "2026-11-30T04:15:03.908Z",
   "images": {
-    "today": "0ca10b27aafc1e28daeb3ea28e08e4ba345697a54e19cff72cee09c8dcae03e5",
-    "ledger": "33f9eaad23be4fb33f3475cd75edd85164c487c9321ad0f85e14ab868a85635b",
-    "inbox": "77611253dddd51375dbf58be0643714f409def0def3aeec180abe33f97325278",
-    "story": "0132c22aa1daf4c9967c1f0902115b58badfaa30ca24a88ea70d48559c158a1b",
-    "search": "dc0eab1629dd1ac55d8110a891c8f1e41170fb9dbcf551d022d1dc55f2aece15",
-    "settings": "9629d8fbb6ed8cd403e6de35ebf4dfd19568fef284609f04d6e0f4ec037a355b",
-    "mobile": "56d2a86117604dbb4678cced7274427ac5d1306909214aa8a0f2e5d13b650836"
+    "today": "41bd1fefd2a72b91b7940a757d957e1cf8e54edaf940b2d88679f13c0c0b4254",
+    "ledger": "858c3f962fecc7e191be42dedb6c3ae2420a0b922d90da5676ef2629a7051dc0",
+    "inbox": "ee1df594e42f6ec1e4db2bc5d0a151392c98d5f15a73ac92eb3856bab6a4e426",
+    "story": "5cf695ddeea1905ceffa1c2938c3cc1db906d02985e3f483e61ad85382ee926f",
+    "search": "2c2bc233ddced42ffa2678c160b430b35d0b3c4ec3202c22e82ae4cf7359ce32",
+    "settings": "1042bdef3a9d7b267783091f87c1f1113b35838714d31a146779375bff3bd9b7",
+    "mobile": "0ed751e20bfaaa9b2b9ec752f7abd34246ec59eae0d881ce000d39756e4e05ae"
   }
 }
