@@ -11,7 +11,7 @@
  */
 'use strict';
 
-const CACHE = 'taskmeet-v31';
+const CACHE = 'taskmeet-v32';
 const SHELL = 'index.html';
 
 const ASSETS = [

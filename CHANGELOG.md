@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.29.0 — 30 November 2026
+
+**A real sentence, transcribed on the device, word for word.**
+
+### The result
+
+> "And so my fellow Americans ask not what your country can do for you, ask what you can
+> do for your country."
+
+That is whisper.cpp running in a WebAssembly sandbox in Chromium, on the tiny model
+committed to this repository, driven through the app's own `TaskMeetTranscribe.transcribe()`.
+The audio is whisper.cpp's own public-domain sample.
+
+### Fixed
+
+- **Every transcript was being thrown away.** The parent removed its `message` listener as
+  soon as the sandbox said it was ready, so the reply that followed was never delivered —
+  the sandbox logged "Transcription completed successfully" and the app waited out its
+  timeout. The listener now stays for the life of the page. This was the last blocker, and
+  it had been hiding behind the previous one.
+
+### Added
+
+- A permanent browser check: `smoke:extra` serves the sample with the isolation headers,
+  transcribes it, and asserts the sentence. It skips with a printed notice when the model
+  is not in the checkout.
+
+### Verified
+
+- `node tests/test.mjs` — 141 checks.
+- `node scripts/smoke.mjs` — 75 checks.
+- `node scripts/smoke-extra.mjs` — 9 checks, including
+  `a spoken sentence is transcribed on this device`.
+
 ## 1.28.0 — 30 November 2026
 
 **Transcription works.** A real run through the app's own path returned text from

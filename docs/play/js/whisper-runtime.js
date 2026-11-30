@@ -38,17 +38,18 @@
       frame.setAttribute('aria-hidden', 'true');
       frame.style.cssText = 'position:absolute;width:0;height:0;border:0;visibility:hidden';
       const timer = setTimeout(() => reject(new Error('The speech runtime did not start.')), 60000);
-      const onMessage = event => {
-        if (event.source !== frame.contentWindow) return;
+      // The listener stays for the life of the page: removing it on 'ready' is exactly
+      // what swallowed every transcript that followed.
+      window.addEventListener('message', event => {
+        if (!frame || event.source !== frame.contentWindow) return;
         const data = event.data || {};
         if (data.type === 'ready') {
           clearTimeout(timer);
-          window.removeEventListener('message', onMessage);
           resolve(frame);
+          return;
         }
         if (pending) pending(data);
-      };
-      window.addEventListener('message', onMessage);
+      });
       document.body.appendChild(frame);
     });
     return frameReady;
@@ -78,7 +79,7 @@
   const VERIFIED = true;
 
   if (VERIFIED) window.TaskMeetWhisperRuntime = {
-    name: 'whisper.cpp (WebAssembly, tiny q5_1)',
+    name: 'whisper.cpp (WebAssembly, tiny)',
     async transcribe({ bytes, model, language }) {
       return ask(bytes, model, language);
     }

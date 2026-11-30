@@ -22,7 +22,8 @@ const TYPES = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png',
   '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json; charset=utf-8',
-  '.json': 'application/json; charset=utf-8', '.txt': 'text/plain; charset=utf-8'
+  '.json': 'application/json; charset=utf-8', '.txt': 'text/plain; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8', '.bin': 'application/octet-stream', '.wasm': 'application/wasm'
 };
 
 // A fake component for the download check: 300 KB of a known byte pattern, served with
@@ -32,6 +33,17 @@ const FIXTURE_SHA = crypto.createHash('sha256').update(FIXTURE).digest('hex');
 
 const server = http.createServer((request, response) => {
   const url = decodeURIComponent((request.url || '/').split('?')[0]);
+  if (url.endsWith('/fixture.wav')) {
+    const wav = fs.readFileSync(path.join(ROOT, 'tests', 'fixtures', 'jfk.wav'));
+    response.writeHead(200, {
+      'Content-Type': 'audio/wav',
+      'Content-Length': wav.length,
+      'Cross-Origin-Opener-Policy': 'same-origin',
+      'Cross-Origin-Embedder-Policy': 'require-corp'
+    });
+    response.end(wav);
+    return;
+  }
   if (url.endsWith('/fixture.bin')) {
     const range = request.headers.range;
     if (range) {
@@ -49,7 +61,12 @@ const server = http.createServer((request, response) => {
   if (url.endsWith('/')) file = path.join(file, 'index.html');
   fs.readFile(file, (error, body) => {
     if (error) { response.writeHead(404).end('not found'); return; }
-    response.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });
+    response.writeHead(200, {
+      'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream',
+      // The speech runtime needs SharedArrayBuffer, which needs cross-origin isolation.
+      'Cross-Origin-Opener-Policy': 'same-origin',
+      'Cross-Origin-Embedder-Policy': 'require-corp'
+    });
     response.end(body);
   });
 });
@@ -252,6 +269,37 @@ try {
   }, { sha: FIXTURE_SHA, size: FIXTURE.length, url: `${base.replace(/\/play\/$/, '')}/fixture.bin`, half: [...FIXTURE.subarray(0, FIXTURE.length / 2)] });
   check('an optional component installs, resumes from a partial, and refuses a bad digest', componentFacts.bytes === FIXTURE.length && componentFacts.installed === 'installed' && componentFacts.resumed && componentFacts.partGone && componentFacts.refused === 'refused', JSON.stringify(componentFacts));
   await comp.close();
+
+  // ---- speech to text, with the model and the runtime both present
+  const speechModel = path.join(DOCS, 'play', 'components', 'ggml-tiny.bin');
+  if (fs.existsSync(speechModel) && fs.existsSync(path.join(ROOT, 'tests', 'fixtures', 'jfk.wav'))) {
+    const speech = await browser.newPage();
+    await speech.setViewport({ width: 1280, height: 900 });
+    await speech.goto(base, { waitUntil: 'load' });
+    await new Promise(resolve => setTimeout(resolve, 800));
+    await speech.evaluate(() => {
+      window.__out = null;
+      (async () => {
+        try {
+          const install = await window.TaskMeetComponents.status('whisper-tiny');
+          if (install !== 'installed') await window.TaskMeetComponents.install('whisper-tiny');
+          const wav = await (await fetch('/fixture.wav')).blob();
+          const result = await window.TaskMeetTranscribe.transcribe(wav, { language: 'en' });
+          window.__out = { ok: true, text: result.text };
+        } catch (error) { window.__out = { ok: false, error: String(error.message).slice(0, 160) }; }
+      })();
+    });
+    let spoken = null;
+    for (let attempt = 0; attempt < 40; attempt += 1) {
+      await new Promise(resolve => setTimeout(resolve, 3000));
+      spoken = await speech.evaluate(() => window.__out);
+      if (spoken) break;
+    }
+    check('a spoken sentence is transcribed on this device', Boolean(spoken?.ok) && /country can do for you/i.test(spoken?.text || ''), JSON.stringify(spoken));
+    await speech.close();
+  } else {
+    process.stdout.write('  skip  speech to text (the model is not in this checkout)\n');
+  }
 
   // ---- the meeting review checklist
   const review = await browser.newPage();
