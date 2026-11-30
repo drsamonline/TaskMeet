@@ -1,5 +1,37 @@
 # Changelog
 
+## 1.26.0 — 30 November 2026
+
+The two real blockers behind transcription are fixed. The handshake between the app and
+the runtime is not, and this entry says so.
+
+### Fixed
+
+- **The runtime could not compile WebAssembly.** The app's own policy forbids it, and
+  rightly so. The runtime now runs in a sandbox document
+  (`components/whisper/runtime.html`) with its own policy that allows WebAssembly and the
+  dynamic `Function` calls inside emscripten's embind bindings. The app's pages keep
+  their strict `script-src 'self' 'wasm-unsafe-eval'`; nothing else is relaxed.
+- **The audio handoff passed an empty buffer.** `whisper-runtime.js` still carried a
+  placeholder that sliced the recording to zero bytes, so every attempt failed with
+  "That recording is empty" while the file itself decoded perfectly. The placeholder is
+  gone; the real call is in place.
+
+### Not working yet, stated plainly
+
+- **No transcript has been produced.** With the sandbox in place, the last attempt
+  waited out its timeout with no reply from the frame. The model installs and verifies,
+  the bundle loads in the sandbox (`WhisperWeb.transcribe` is present), and the app still
+  reports "the speech runtime is not part of this build" — because it is not, until this
+  is finished. `whisper-runtime.js` has `const VERIFIED = false` guarding the
+  registration, so nothing in the interface promises a transcript it cannot deliver.
+
+### Verified
+
+- `node tests/test.mjs` — 139 checks, including the policy assertion that the app allows
+  WebAssembly but still forbids `eval`, and that nothing fetches a remote model.
+- `node scripts/smoke.mjs` — 75; `node scripts/smoke-extra.mjs` — 8.
+
 ## 1.25.0 — 30 November 2026
 
 The whisper runtime is vendored and the model is in the repository. One handoff is still

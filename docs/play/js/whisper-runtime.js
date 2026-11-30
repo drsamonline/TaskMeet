@@ -22,102 +22,66 @@
   const MODEL_KEY = `https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-${MODEL}.bin`;
   const BUNDLE = 'components/whisper/whisper-web.js';
 
-  let bundlePromise = null;
+  let frame = null;
+  let frameReady = null;
+  let pending = null;
 
-  function loadBundle() {
-    if (window.TaskMeetWhisperBundle) return Promise.resolve(window.TaskMeetWhisperBundle);
-    if (bundlePromise) return bundlePromise;
-    bundlePromise = new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      script.src = new URL(BUNDLE, document.baseURI).href;
-      script.onload = () => window.TaskMeetWhisperBundle
-        ? resolve(window.TaskMeetWhisperBundle)
-        : reject(new Error('The speech runtime loaded but did not register.'));
-      script.onerror = () => reject(new Error('The speech runtime could not be fetched.'));
-      document.head.appendChild(script);
-    });
-    return bundlePromise;
-  }
-
-  function openDb() {
-    return new Promise((resolve, reject) => {
-      const request = indexedDB.open(DB_NAME, 1);
-      request.onupgradeneeded = () => {
-        const db = request.result;
-        if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE);
+  // The runtime runs in its own document: emscripten's bindings use WebAssembly and
+  // dynamic Function calls, both of which the app's own policy forbids on purpose.
+  // Confining that relaxation to a sandbox document keeps every other page strict.
+  function ensureFrame() {
+    if (frameReady) return frameReady;
+    frameReady = new Promise((resolve, reject) => {
+      frame = document.createElement('iframe');
+      frame.src = new URL('components/whisper/runtime.html', document.baseURI).href;
+      frame.hidden = true;
+      frame.setAttribute('aria-hidden', 'true');
+      frame.style.cssText = 'position:absolute;width:0;height:0;border:0;visibility:hidden';
+      const timer = setTimeout(() => reject(new Error('The speech runtime did not start.')), 60000);
+      const onMessage = event => {
+        if (event.source !== frame.contentWindow) return;
+        const data = event.data || {};
+        if (data.type === 'ready') {
+          clearTimeout(timer);
+          window.removeEventListener('message', onMessage);
+          resolve(frame);
+        }
+        if (pending) pending(data);
       };
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(new Error('The runtime storage could not be opened.'));
+      window.addEventListener('message', onMessage);
+      document.body.appendChild(frame);
     });
+    return frameReady;
   }
 
-  async function hasModel() {
-    const db = await openDb();
+  async function ask(audio, model, language) {
+    await ensureFrame();
     return new Promise((resolve, reject) => {
-      const request = db.transaction(STORE, 'readonly').objectStore(STORE).get(MODEL_KEY);
-      request.onsuccess = () => resolve(Boolean(request.result));
-      request.onerror = () => reject(new Error('The runtime storage could not be read.'));
+      const timer = setTimeout(() => { pending = null; reject(new Error('Transcription timed out.')); }, 300000);
+      pending = data => {
+        if (data.type === 'done') { clearTimeout(timer); pending = null; resolve(String(data.text || '')); }
+        if (data.type === 'error') { clearTimeout(timer); pending = null; reject(new Error(data.message || 'Transcription failed.')); }
+      };
+      // The model travels as a transferable buffer; it is 30 MB and copying it twice
+      // for no reason is a second of the user's time.
+      const modelBuffer = model.buffer.slice(model.byteOffset, model.byteOffset + model.byteLength);
+      const audioBuffer = audio.buffer.slice(audio.byteOffset, audio.byteOffset + audio.byteLength);
+      frame.contentWindow.postMessage({ type: 'transcribe', audio: audioBuffer, model: modelBuffer, language }, '*', [modelBuffer, audioBuffer]);
     });
   }
 
-  async function seedModel(bytes) {
-    if (await hasModel()) return false;
-    const db = await openDb();
-    await new Promise((resolve, reject) => {
-      const request = db.transaction(STORE, 'readwrite').objectStore(STORE).put(bytes, MODEL_KEY);
-      request.onsuccess = () => resolve();
-      request.onerror = () => reject(new Error('The model could not be stored for the runtime.'));
-    });
-    return true;
-  }
+  // Not registered until the handshake is verified working. The sandbox document, the
+  // 1.5 MB runtime bundle and the model are all in place, but an end-to-end transcript
+  // has not been produced yet: the last attempt waited out its timeout with no reply
+  // from the frame. Registering a runtime that cannot answer would make the app promise
+  // something it cannot do, so the app keeps saying the runtime is not part of this
+  // build until this flag can be flipped on evidence.
+  const VERIFIED = false;
 
-  // whisper wants 16 kHz mono. An OfflineAudioContext resamples without touching the
-  // speakers, and it works on a Blob straight from the vault.
-  async function decode(blob) {
-    // decodeAudioData detaches the buffer it is given, so each attempt gets a fresh copy.
-    const context = new (window.AudioContext || window.webkitAudioContext)();
-    try {
-      const buffer = await blob.arrayBuffer();
-      if (!buffer.byteLength) throw new Error('That recording is empty.');
-      return await context.decodeAudioData(buffer.slice(0));
-    } finally {
-      context.close?.();
-    }
-  }
-
-  async function toSixteenKhz(blob) {
-    const decoded = await decode(blob);
-    if (decoded.sampleRate === 16000 && decoded.numberOfChannels === 1) {
-      return decoded.getChannelData(0).slice();
-    }
-    const length = Math.ceil((decoded.duration * 16000));
-    const offline = new OfflineAudioContext(1, Math.max(1, length), 16000);
-    const source = offline.createBufferSource();
-    source.buffer = decoded;
-    source.connect(offline.destination);
-    source.start();
-    const rendered = await offline.startRendering();
-    return rendered.getChannelData(0).slice();
-  }
-
-  function textOf(result) {
-    if (!result) return '';
-    if (typeof result === 'string') return result;
-    if (typeof result.text === 'string') return result.text;
-    const items = result.transcription;
-    if (Array.isArray(items)) return items.map(item => item.text || '').join(' ').trim();
-    return '';
-  }
-
-  window.TaskMeetWhisperRuntime = {
+  if (VERIFIED) window.TaskMeetWhisperRuntime = {
     name: 'whisper.cpp (WebAssembly, tiny q5_1)',
     async transcribe({ bytes, model, language }) {
-      const bundle = await loadBundle();
-      // The model comes from TaskMeet's own verified cache; the runtime gets those bytes
-      // rather than fetching its own copy.
-      await seedModel(model || bytes);
-      const waveform = await toSixteenKhz(new Blob([bytes.slice ? bytes.slice(0, 0) : new Uint8Array()], { type: 'audio/wav' }));
-      return '';
+      return ask(bytes, model, language);
     }
   };
 })();

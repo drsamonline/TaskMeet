@@ -204,6 +204,12 @@ test('both pages declare a content security policy that forbids other origins', 
     assert(match[1].includes("script-src 'self'"), 'script-src is not self');
     assert(match[1].includes("object-src 'none'"), 'object-src is not none');
   });
+  // The speech runtime is WebAssembly. Modern browsers compile it only when the policy
+  // says 'wasm-unsafe-eval' — which allows WebAssembly, not eval().
+  [read('index.html'), fs.readFileSync(path.join(APP, 'index.html'), 'utf8')].forEach(shell => {
+    assert(/'wasm-unsafe-eval'/.test(shell), 'the policy would block the WebAssembly speech runtime');
+    assert(!/'unsafe-eval'/.test(shell), 'the policy allows eval, which nothing needs');
+  });
 });
 
 test('the print stylesheet is linked as print-only and hides the app chrome', () => {

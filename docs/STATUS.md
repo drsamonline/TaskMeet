@@ -4,7 +4,7 @@ The pending page. Every row is a claim with the command that proves it. Run the 
 
 Repo: <https://github.com/drsamonline/TaskMeet> · App: `docs/play/` · Landing: `docs/index.html` · Release: [v1.0.0](https://github.com/drsamonline/TaskMeet/releases/tag/v1.0.0)
 
-_Updated: 29 November 2026 · release 1.25.0 · 111 tracked files_
+_Updated: 29 November 2026 · release 1.26.0 · 114 tracked files_
 
 ## 1. Done
 
@@ -131,7 +131,9 @@ _Updated: 29 November 2026 · release 1.25.0 · 111 tracked files_
 | 119 | Whisper WASM runtime vendored (1.5 MB, MIT) and registered | bundle loads in the browser; `status()` reports runtime + model ready |
 | 120 | Model committed for same-origin serving | `docs/play/components/ggml-tiny-q5_1.bin`, 30.7 MB, digest pinned |
 | 121 | Worker no longer deletes the component cache on update | unit → activate handler only clears caches it owns |
-| 122 | **Audio handoff into the runtime still fails** | reproduced: `That recording is empty`; same file decodes standalone — open defect |
+| 122 | Audio handoff fixed — a placeholder was slicing the recording to zero bytes | `whisper-runtime.js` no longer contains `slice(0, 0)`; the real call is in place |
+| 123 | WebAssembly allowed for the runtime only, in a sandbox document | unit → the app's policy allows `wasm-unsafe-eval` and still forbids `eval`; the sandbox document has its own policy |
+| 124 | **No transcript produced yet** — the app/runtime handshake times out | reproduced; registration guarded by `VERIFIED = false`, so the interface promises nothing |
 
 ## 2. Left — blocked on a human or a credential
 

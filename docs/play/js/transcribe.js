@@ -72,9 +72,11 @@
       throw error;
     }
     const engine = runtime();
+    const audioBytes = new Uint8Array(await blob.arrayBuffer());
+    const modelBuffer = await modelBytes();
     const text = await engine.transcribe({
-      bytes: new Uint8Array(await blob.arrayBuffer()),
-      model: await modelBytes(),
+      bytes: audioBytes,
+      model: modelBuffer,
       language: options.language || 'en',
       mime: blob.type || ''
     });

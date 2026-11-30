@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!--
+  The speech runtime runs in its own document, because it needs two things the app's
+  own policy deliberately forbids: WebAssembly compilation and the dynamic Function
+  calls inside emscripten's embind bindings. Relaxing the app's policy would weaken
+  every page; relaxing it here confines it to a document that renders nothing and is
+  only created when somebody asks for a transcript.
+-->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval'; connect-src 'self'; style-src 'none'; img-src 'none'; base-uri 'none'; form-action 'none'">
+<title>TaskMeet speech runtime</title>
+</head>
+<body>
+<script src="whisper-web.js"></script>
+<script src="runtime.js"></script>
+</body>
+</html>
