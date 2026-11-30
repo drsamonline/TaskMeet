@@ -175,7 +175,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | O1 | Enable GitHub Pages (one manual click) | The app is not live at any URL | — | — | P0 | blocked |
 | O2 | Repo description, homepage, topics | Empty today; discovery and clarity | — | — | P1 | blocked |
 | O3 | Publish to a second host (Netlify) as a mirror | Dropped by decision on 29 Nov 2026: GitHub Pages only. Nothing else hosts this app | S | Low | P3 | cancelled |
-| O4 | Packaged apps: Electron desktop (three platforms via CI) and an **unsigned** debug APK via Capacitor | A real installer rather than only an installed PWA. Signing the APK is the user's keystore | L | High | P3 | done |
+| O4 | Packaged apps: Electron desktop (Windows, macOS, Linux — all three built by CI) and an **unsigned** debug APK via Capacitor (built, downloaded and inspected) | A real installer rather than only an installed PWA. Signing the APK is the user's keystore | L | High | P3 | done |
 | O5 | Release artifact: the app zip attached to every tag, notes taken from CHANGELOG | The package is attached by `release.yml`, and `scripts/changelog.mjs` supplies the notes so a release is described once | S | Low | P1 | done |
 | O6 | `robots.txt` and `sitemap.xml` | Nothing indexed the landing page | S | Low | P3 | done |
 

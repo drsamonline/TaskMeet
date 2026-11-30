@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.22.1 — 30 November 2026
+
+The packaging pipelines were brought up, and both now build.
+
+### Fixed
+
+- **The desktop installers build on all three platforms.** The macOS leg produced its
+  `.dmg` and then crashed in electron-builder's `computeChannelNames` — `desktop/package.json`
+  had no `repository`, so it looked for a publish target and found none. It has one now,
+  and `publish` is explicitly `null`: these installers are workflow artifacts.
+- **The Android APK builds.** `android-actions/setup-android@v3` fails on the current
+  runner image (`sdkmanager` cannot find the `tools` package). The ubuntu image already
+  carries the SDK, so `ANDROID_SDK_ROOT` points at it and the setup step is gone.
+
+### Verified, by artifact
+
+- `desktop`: windows-latest 81.9 MB, ubuntu-latest 107.9 MB, macos-latest 98.5 MB — all
+  three jobs success.
+- `mobile`: `taskmeet-android-unsigned`, 3.7 MB compressed. Downloaded and inspected:
+  a valid APK (537 entries, `AndroidManifest.xml`, `classes.dex`, debug signature) with
+  the real app inside — 52 files under `assets/public/`, and `index.html` carrying the
+  `v1.22.0` build stamp.
+
 ## 1.22.0 — 30 November 2026
 
 P2, the team ledger: a decision log worth sharing, and nothing else.

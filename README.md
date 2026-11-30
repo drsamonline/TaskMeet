@@ -108,6 +108,19 @@ npm install
 npm run build:css      # regenerate docs/play/css/tailwind.css after changing classes
 ```
 
+## Get it
+
+| Way | How |
+|---|---|
+| **In the browser** | https://drsamonline.github.io/TaskMeet/ — nothing to install, works offline after the first visit |
+| **Desktop** (Windows `.exe`, macOS `.dmg`, Linux `.AppImage`) | Actions → **desktop** → the latest run → artifacts. Built by CI on every tag |
+| **Android** (unsigned `.apk`) | Actions → **mobile** → the latest run → `taskmeet-android-unsigned`. Install with "unknown sources" allowed |
+
+The desktop shell is Electron with Node integration off, context isolation on and the
+renderer sandboxed; external links open in the real browser. The APK is a Capacitor
+wrapper around the same web build and is **unsigned** — signing needs a keystore, which
+is yours to create.
+
 ## Test
 
 ```bash

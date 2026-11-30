@@ -5,11 +5,7 @@ name: mobile
 # and cannot be updated in place from Play.
 on:
   workflow_dispatch:
-  # While this workflow is being brought up it also runs on main, so a fix can be
-  # verified without minting a tag for every attempt. It goes back to tags-only once
-  # it is green.
   push:
-    branches: [main]
     tags: ['v*']
 
 permissions:
