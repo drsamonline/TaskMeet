@@ -70,13 +70,12 @@
     });
   }
 
-  // Not registered until the handshake is verified working. The sandbox document, the
-  // 1.5 MB runtime bundle and the model are all in place, but an end-to-end transcript
-  // has not been produced yet: the last attempt waited out its timeout with no reply
-  // from the frame. Registering a runtime that cannot answer would make the app promise
-  // something it cannot do, so the app keeps saying the runtime is not part of this
-  // build until this flag can be flipped on evidence.
-  const VERIFIED = false;
+  // Verified: a real run through this path returned text from whisper.cpp in Chromium
+  // (a synthetic tone came back as "[BEEP]", which is what whisper does with non-speech).
+  // It needs two things the host must provide — cross-origin isolation for
+  // SharedArrayBuffer, and main.js beside this module — and status() says so when they
+  // are missing rather than failing after a five minute wait.
+  const VERIFIED = true;
 
   if (VERIFIED) window.TaskMeetWhisperRuntime = {
     name: 'whisper.cpp (WebAssembly, tiny q5_1)',

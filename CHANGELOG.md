@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.28.0 — 30 November 2026
+
+**Transcription works.** A real run through the app's own path returned text from
+whisper.cpp in Chromium.
+
+### Fixed
+
+- **The ESM rebundle.** The runtime is now `whisper-web.mjs` loaded with
+  `<script type="module">`, so emscripten's `new URL('./main.js', import.meta.url)` has a
+  real base instead of `Failed to construct 'URL': Invalid URL`.
+- **`main.js` ships beside the module.** The emscripten glue fetches it at run time; it
+  was missing from the folder, which is why the module aborted after starting.
+- **The desktop shell now serves the app from a custom `taskmeet://` protocol** with
+  `Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy:
+  require-corp`, because `file://` cannot send headers and the runtime needs
+  `SharedArrayBuffer`.
+
+### Verified — this is the one that matters
+
+- A 2.5-second synthetic tone went through `TaskMeetTranscribe.transcribe()` → sandbox
+  iframe → whisper.cpp → back as **`[BEEP]`**, which is exactly what whisper emits for
+  non-speech audio. The pipeline is real: model seeded, audio decoded, resampled to
+  16 kHz, inference completed, text returned.
+
+### Known limitation, stated in the interface
+
+- The live GitHub Pages site **cannot** run this: the runtime needs cross-origin
+  isolation, and Pages cannot send response headers. `TaskMeetTranscribe.status()` now
+  detects that and says "This host does not allow the shared memory the speech runtime
+  needs" instead of failing after five minutes. The desktop build and any host with a
+  `_headers` file can.
+
+### Verified (tests)
+
+- `node tests/test.mjs` — 141 checks; `node scripts/smoke.mjs` — 75; `smoke:extra` — 8.
+
 ## 1.27.0 — 30 November 2026
 
 The transcription blockers are now diagnosed rather than guessed, and one of them is the

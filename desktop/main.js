@@ -37,7 +37,7 @@ function createWindow() {
   });
 
   window.once('ready-to-show', () => window.show());
-  window.loadFile(path.join(APP_ROOT, 'index.html'));
+  window.loadURL('taskmeet://app/index.html');
 
   // Anything that is not the app itself opens in the real browser, never in a window
   // that has no address bar.
@@ -54,7 +54,41 @@ function createWindow() {
   return window;
 }
 
-app.whenReady().then(() => {
+// The speech runtime uses threads, and threads need SharedArrayBuffer, which a page only
+// gets when it is served with these two headers. A file:// page cannot send headers, so
+// the app is served from a custom protocol that can.
+const { protocol } = require('electron');
+
+app.whenReady().then(async () => {
+  protocol.handle('taskmeet', async request => {
+    const url = new URL(request.url);
+    const relative = decodeURIComponent(url.pathname).replace(/^\/+/, '') || 'index.html';
+    const file = path.join(APP_ROOT, relative);
+    if (!file.startsWith(APP_ROOT)) return new Response('not found', { status: 404 });
+    const { readFile } = require('node:fs/promises');
+    try {
+      const body = await readFile(file);
+      const type = relative.endsWith('.js') || relative.endsWith('.mjs') ? 'text/javascript'
+        : relative.endsWith('.css') ? 'text/css'
+        : relative.endsWith('.html') ? 'text/html'
+        : relative.endsWith('.wasm') ? 'application/wasm'
+        : relative.endsWith('.json') || relative.endsWith('.webmanifest') ? 'application/json'
+        : relative.endsWith('.svg') ? 'image/svg+xml'
+        : relative.endsWith('.png') ? 'image/png'
+        : relative.endsWith('.woff2') ? 'font/woff2'
+        : 'application/octet-stream';
+      return new Response(body, {
+        headers: {
+          'Content-Type': type,
+          'Cross-Origin-Opener-Policy': 'same-origin',
+          'Cross-Origin-Embedder-Policy': 'require-corp'
+        }
+      });
+    } catch (_) {
+      return new Response('not found', { status: 404 });
+    }
+  });
+
   // No default menu: it advertises features this app does not have.
   Menu.setApplicationMenu(null);
   createWindow();

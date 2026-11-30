@@ -1447,6 +1447,33 @@ test('the whisper model is pinned to a real file with a real digest', () => {
   assertEqual(entry.sha256, 'be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21', 'the pinned digest changed');
 });
 
+test('transcription refuses on a host that cannot give it shared memory', async () => {
+  const previousRuntime = globalThis.window.TaskMeetWhisperRuntime;
+  const previousSelf = globalThis.self;
+  globalThis.window.TaskMeetWhisperRuntime = { name: 'stub', transcribe: async () => 'words' };
+  globalThis.self = { crossOriginIsolated: false };
+  try {
+    const state = await Transcribe.status();
+    assertEqual(state.ready, false, 'transcription was offered without cross-origin isolation');
+    assert(/shared memory|Cross-Origin/i.test(state.reason), `the reason is unhelpful: ${state.reason}`);
+  } finally {
+    if (previousRuntime) globalThis.window.TaskMeetWhisperRuntime = previousRuntime; else delete globalThis.window.TaskMeetWhisperRuntime;
+    if (previousSelf) globalThis.self = previousSelf; else delete globalThis.self;
+  }
+});
+
+test('the runtime ships as a module with its emscripten sibling, and desktop serves headers', () => {
+  const dir = path.join(APP, 'components', 'whisper');
+  ['runtime.html', 'runtime.mjs', 'whisper-web.mjs', 'main.js'].forEach(name => {
+    assert(fs.existsSync(path.join(dir, name)), `${name} is missing from the runtime folder`);
+  });
+  const html = fs.readFileSync(path.join(dir, 'runtime.html'), 'utf8');
+  assert(/<script type="module"/.test(html), 'the runtime is not loaded as a module');
+  assert(/'wasm-unsafe-eval'/.test(html), 'the sandbox does not allow WebAssembly');
+  const main = fs.readFileSync(path.join(ROOT, 'desktop', 'main.js'), 'utf8');
+  assert(/Cross-Origin-Opener-Policy/.test(main) && /Cross-Origin-Embedder-Policy/.test(main), 'the desktop shell does not send the isolation headers');
+});
+
 test('the app offers transcription on a voice memo and names the gap when it cannot', () => {
   const app = fs.readFileSync(path.join(APP, 'js', 'app.js'), 'utf8');
   assert(/transcribeAttachment/.test(app), 'the transcribe action is not wired');

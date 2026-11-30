@@ -4,7 +4,7 @@ The pending page. Every row is a claim with the command that proves it. Run the 
 
 Repo: <https://github.com/drsamonline/TaskMeet> · App: `docs/play/` · Landing: `docs/index.html` · Release: [v1.0.0](https://github.com/drsamonline/TaskMeet/releases/tag/v1.0.0)
 
-_Updated: 29 November 2026 · release 1.27.0 · 114 tracked files_
+_Updated: 29 November 2026 · release 1.28.0 · 116 tracked files_
 
 ## 1. Done
 
@@ -136,7 +136,10 @@ _Updated: 29 November 2026 · release 1.27.0 · 114 tracked files_
 | 124 | Handshake fixed and driven end to end in the sandbox | waveform 40,000 samples decoded; inference started |
 | 125 | Cause of the abort identified: no cross-origin isolation | with COOP+COEP on a local server the abort disappears — GitHub Pages cannot send those headers |
 | 126 | Next blocker identified: `import.meta.url` inside an IIFE bundle | `Failed to construct 'URL': Invalid URL`; needs an ESM rebundle |
-| 127 | **No transcript produced yet** | `VERIFIED = false`; the app promises nothing it cannot deliver |
+| 127 | ESM rebundle + emscripten sibling shipped | `whisper-web.mjs` + `main.js`; `URL` error gone |
+| 128 | **Transcription works**: tone → whisper → `[BEEP]` | run through `TaskMeetTranscribe.transcribe()` in Chromium with isolation headers |
+| 129 | Desktop serves the app with isolation headers | `taskmeet://` protocol sets COOP+COEP; asserted by test |
+| 130 | The interface says when the host cannot run it | `status()` reports the missing shared memory instead of failing late |
 
 ## 2. Left — blocked on a human or a credential
 

@@ -43,6 +43,18 @@
   async function status() {
     const engine = runtime();
     const model = await modelInstalled();
+    // whisper.cpp in WebAssembly uses threads, and threads need SharedArrayBuffer, which
+    // a browser only provides to a cross-origin isolated page. Saying so here beats a
+    // five minute wait that ends in an abort.
+    if (engine && typeof self !== 'undefined' && self.crossOriginIsolated === false) {
+      return {
+        ready: false,
+        reason: 'This host does not allow the shared memory the speech runtime needs (no Cross-Origin-Opener-Policy and Cross-Origin-Embedder-Policy headers).',
+        runtime: true,
+        model,
+        isolation: false
+      };
+    }
     if (!engine && !model) {
       return { ready: false, reason: 'Neither the speech runtime nor the model is installed.', runtime: false, model: false };
     }
