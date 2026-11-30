@@ -1,5 +1,39 @@
 # Changelog
 
+## 1.30.0 — 30 November 2026
+
+Transcription on GitHub Pages, with no second host and no Netlify: the offline worker
+puts the two headers there itself.
+
+### Added
+
+- **The service worker isolates the page.** `SharedArrayBuffer` — which the speech
+  runtime needs — normally requires `Cross-Origin-Opener-Policy: same-origin` and
+  `Cross-Origin-Embedder-Policy: require-corp` on the document. GitHub Pages cannot send
+  headers, but a worker decides what the browser treats as the document, so it adds them
+  to the navigation response.
+- **Opt-in, one reload.** Isolation changes the page's agent cluster, so it is not forced
+  on everyone: the first time you press Transcribe, the app sets a `tm-isolate` cookie,
+  says "reloading once", and reloads. From then on every load is isolated and
+  transcription works. The desktop build needs none of this — its `taskmeet://` protocol
+  sends both headers directly.
+
+### Verified
+
+- On a server that sends **no** isolation headers — the same conditions as Pages —
+  `crossOriginIsolated` went from `false` on the first load to **`true`** on the next,
+  served by the worker.
+- With isolation, the JFK sample transcribes word for word (1.29.0), and the browser
+  suite still passes: `node scripts/smoke.mjs` — 72 checks, `smoke:extra` — 9.
+- `node tests/test.mjs` — 142 checks, including that every navigation path is wrapped
+  when isolation is asked for, and that the worker looks for the cookie.
+
+### Not verified in one run
+
+- The whole Pages path end to end in a single session: turning isolation on mid-session
+  detaches the document (that is what isolation does), so it needs a fresh tab. Verified
+  in two steps instead — isolation via the worker, then transcription with isolation.
+
 ## 1.29.0 — 30 November 2026
 
 **A real sentence, transcribed on the device, word for word.**

@@ -47,12 +47,20 @@
     // a browser only provides to a cross-origin isolated page. Saying so here beats a
     // five minute wait that ends in an abort.
     if (engine && typeof self !== 'undefined' && self.crossOriginIsolated === false) {
+      // The service worker puts the isolation headers on the document itself, which is
+      // how a host like GitHub Pages — which cannot send headers — becomes isolated.
+      // That only takes effect from the next load, so the honest instruction is "reload
+      // once" rather than "this host cannot do it".
+      const willIsolate = typeof navigator !== 'undefined' && 'serviceWorker' in navigator;
       return {
         ready: false,
-        reason: 'This host does not allow the shared memory the speech runtime needs (no Cross-Origin-Opener-Policy and Cross-Origin-Embedder-Policy headers).',
+        reason: willIsolate
+          ? 'Reload once to finish enabling on-device transcription — this page was opened before the offline worker could take control.'
+          : 'This host does not allow the shared memory the speech runtime needs.',
         runtime: true,
         model,
-        isolation: false
+        isolation: false,
+        reloadNeeded: willIsolate
       };
     }
     if (!engine && !model) {

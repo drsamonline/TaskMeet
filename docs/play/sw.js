@@ -11,7 +11,7 @@
  */
 'use strict';
 
-const CACHE = 'taskmeet-v32';
+const CACHE = 'taskmeet-v33';
 const SHELL = 'index.html';
 
 const ASSETS = [
@@ -87,6 +87,34 @@ self.addEventListener('message', event => {
   if (event.data && event.data.type === 'skip-waiting') self.skipWaiting();
 });
 
+// A page is only allowed SharedArrayBuffer when it is cross-origin isolated, and that
+// isolation is normally a pair of response headers. GitHub Pages cannot send headers —
+// but a service worker decides what the browser treats as the document, so it can put
+// them there itself. This is what lets the speech runtime work on Pages with no proxy,
+// no extra host, and no dependency.
+const ISOLATION = {
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Embedder-Policy': 'require-corp'
+};
+
+// Isolation changes the page's agent cluster, so it is not forced on everyone: it is
+// switched on the first time somebody asks to transcribe (a cookie the worker can read),
+// and from then on the app runs isolated.
+function wantsIsolation(request) {
+  return /(?:^|;\s*)tm-isolate=1/.test(request.headers.get('cookie') || '');
+}
+
+function isolate(response) {
+  if (!response || !response.body) return response;
+  const headers = new Headers(response.headers);
+  Object.entries(ISOLATION).forEach(([name, value]) => headers.set(name, value));
+  // A document we hand back with COEP needs every subresource to be same-origin or to
+  // carry CORP; everything this app loads is its own, so this only guards against a
+  // stray absolute URL.
+  headers.set('Cross-Origin-Resource-Policy', 'same-origin');
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
 async function fromCacheThenNetwork(request) {
   const cache = await caches.open(CACHE);
   const hit = await cache.match(request, { ignoreSearch: true });
@@ -135,15 +163,15 @@ self.addEventListener('fetch', event => {
         const response = await fetch(request);
         const cache = await caches.open(CACHE);
         cache.put(SHELL, response.clone()).catch(() => {});
-        return response;
+        return wantsIsolation(request) ? isolate(response) : response;
       } catch (_) {
         const cache = await caches.open(CACHE);
         const cached = (await cache.match(request, { ignoreSearch: true })) || (await cache.match(SHELL));
-        if (cached) return cached;
+        if (cached) return wantsIsolation(request) ? isolate(cached) : cached;
         // Nothing for this navigation yet — a fresh deploy opened offline. Show the
         // precached page that says so, rather than a bare 503 from the browser.
         const offline = await cache.match('offline.html', { ignoreSearch: true });
-        if (offline) return offline;
+        if (offline) return wantsIsolation(request) ? isolate(offline) : offline;
         return new Response('TaskMeet is offline and the app shell is not cached yet. Reconnect once.', { status: 503, headers: { 'Content-Type': 'text/plain' } });
       }
     })());

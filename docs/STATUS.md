@@ -4,7 +4,7 @@ The pending page. Every row is a claim with the command that proves it. Run the 
 
 Repo: <https://github.com/drsamonline/TaskMeet> · App: `docs/play/` · Landing: `docs/index.html` · Release: [v1.0.0](https://github.com/drsamonline/TaskMeet/releases/tag/v1.0.0)
 
-_Updated: 29 November 2026 · release 1.29.0 · 117 tracked files_
+_Updated: 29 November 2026 · release 1.30.0 · 117 tracked files_
 
 ## 1. Done
 
@@ -142,6 +142,8 @@ _Updated: 29 November 2026 · release 1.29.0 · 117 tracked files_
 | 130 | The interface says when the host cannot run it | `status()` reports the missing shared memory instead of failing late |
 | 131 | **A spoken sentence transcribed word for word** | `smoke:extra` → `a spoken sentence is transcribed on this device` ("…ask not what your country can do for you…") |
 | 132 | Transcripts no longer dropped by a removed message listener | the sandbox logged success while the parent waited; listener now persists |
+| 133 | Pages isolation via the service worker, opt-in with one reload | on a header-less server: `crossOriginIsolated` false → **true** after the worker takes control |
+| 134 | Desktop needs none of it | `taskmeet://` sends COOP+COEP directly |
 
 ## 2. Left — blocked on a human or a credential
 

@@ -1097,6 +1097,15 @@
     if (!item) return;
     if (item.type !== 'audio') { notify('Only a voice memo can be transcribed.'); return; }
     const state_ = await window.TaskMeetTranscribe.status();
+    if (!state_.ready && state_.reloadNeeded) {
+      // Turn isolation on for this app, then load again. The worker adds the two headers
+      // a host like GitHub Pages cannot send, which is what gives the runtime its shared
+      // memory.
+      document.cookie = 'tm-isolate=1; path=/; max-age=31536000; SameSite=Lax';
+      notify('Enabling on-device transcription — reloading once.', { action: 'Reload now', onAction: () => location.reload() });
+      setTimeout(() => location.reload(), 1200);
+      return;
+    }
     if (!state_.ready) {
       notify(`${state_.reason} Settings → Optional components installs the model.`, { action: 'Settings', onAction: () => $('.sidebar-link[data-view="Settings"]')?.click() });
       return;

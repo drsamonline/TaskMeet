@@ -2,7 +2,7 @@
   "schema": 1,
   "repo": "drsamonline/TaskMeet",
   "name": "TaskMeet",
-  "version": "1.29.0",
+  "version": "1.30.0",
   "kind": "app",
   "status": "live",
   "runtime": "static",

@@ -1447,6 +1447,17 @@ test('the whisper model is pinned to a real file with a real digest', () => {
   assertEqual(entry.sha256, 'be07e048e1e599ad46341c8d2a135645097a538221678b7acdd1b1919c6e1b21', 'the pinned digest changed');
 });
 
+test('the worker adds the isolation headers a host like Pages cannot send', () => {
+  const worker = read('sw.js');
+  assert(/Cross-Origin-Opener-Policy/.test(worker), 'the worker does not set COOP');
+  assert(/Cross-Origin-Embedder-Policy/.test(worker), 'the worker does not set COEP');
+  assert(/function isolate\(/.test(worker), 'the worker has no isolation wrapper');
+  // every navigation path goes through it, but only when isolation was asked for
+  const navigations = worker.match(/wantsIsolation\(request\) \? isolate\(/g) || [];
+  assert(navigations.length >= 3, 'a navigation path skips the isolation wrapper');
+  assert(/tm-isolate=1/.test(worker), 'the worker does not look for the opt-in cookie');
+});
+
 test('transcription refuses on a host that cannot give it shared memory', async () => {
   const previousRuntime = globalThis.window.TaskMeetWhisperRuntime;
   const previousSelf = globalThis.self;
@@ -1455,7 +1466,9 @@ test('transcription refuses on a host that cannot give it shared memory', async 
   try {
     const state = await Transcribe.status();
     assertEqual(state.ready, false, 'transcription was offered without cross-origin isolation');
-    assert(/shared memory|Cross-Origin/i.test(state.reason), `the reason is unhelpful: ${state.reason}`);
+    // Either message is honest: with a service worker present the fix is one reload,
+    // without one the host simply cannot do it.
+    assert(/shared memory|Cross-Origin|Reload once/i.test(state.reason), `the reason is unhelpful: ${state.reason}`);
   } finally {
     if (previousRuntime) globalThis.window.TaskMeetWhisperRuntime = previousRuntime; else delete globalThis.window.TaskMeetWhisperRuntime;
     if (previousSelf) globalThis.self = previousSelf; else delete globalThis.self;
