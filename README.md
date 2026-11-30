@@ -20,7 +20,7 @@ A private workspace where a meeting note becomes a numbered decision, and every 
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-1.22.0-176b55">
+  <img alt="version" src="https://img.shields.io/badge/version-1.23.0-176b55">
   <img alt="no dependencies at runtime" src="https://img.shields.io/badge/runtime%20deps-0-176b55">
   <img alt="accessibility" src="https://img.shields.io/badge/axe-WCAG%20AA%20clean-176b55">
   <img alt="network calls" src="https://img.shields.io/badge/network%20calls-0-176b55">
