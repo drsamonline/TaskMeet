@@ -130,7 +130,7 @@ test('service-worker precache matches the files on disk', () => {
   assert(missing.length === 0, `precached but absent: ${missing.join(', ')}`);
   // and the reverse: a JS/CSS file on disk that is never cached is invisible offline
   const onDisk = ['js/app.js', 'js/microgpt.js', 'js/pwa.js', 'js/search-index.js', 'js/ics.js',
-    'js/markdown.js', 'js/undo.js', 'js/action-parse.js', 'js/vault.js', 'js/search-store.js', 'js/format.js', 'js/icons.js', 'js/crypto.js', 'js/themes.js', 'js/extract.js',
+    'js/markdown.js', 'js/undo.js', 'js/action-parse.js', 'js/vault.js', 'js/search-store.js', 'js/format.js', 'js/icons.js', 'js/crypto.js', 'js/themes.js', 'js/extract.js', 'js/recorder.js',
     'js/theme-art.js', 'js/theme-experiences.js', 'css/tailwind.css', 'css/polish.css', 'css/print.css'];
   const uncached = onDisk.filter(file => !assets.includes(file));
   assert(uncached.length === 0, `not precached: ${uncached.join(', ')}`);
@@ -249,6 +249,7 @@ const Format = await loadModule('format.js', 'TaskMeetFormat');
 const Crypto = await loadModule('crypto.js', 'TaskMeetCrypto');
 const Themes = await loadModule('themes.js', 'TaskMeetThemes');
 const Extract = await loadModule('extract.js', 'TaskMeetExtract');
+const Recorder = await loadModule('recorder.js', 'TaskMeetRecorder');
 // The vendored bundle publishes onto window, like the app modules do.
 await import(pathToFileURL(path.join(APP, 'js', 'vendor', 'jszip.min.js')).href);
 const JSZip = globalThis.window.JSZip;
@@ -1158,6 +1159,36 @@ test('attachment text from a document reaches the index', async () => {
   const hits = scoped.search('arbitration Mumbai');
   assert(hits.length > 0, 'the document text was not searchable');
   assertEqual(hits[0].type, 'attachment', 'wrong hit type');
+});
+
+/* ---- voice memos ---- */
+test('a duration reads as minutes and seconds', () => {
+  assertEqual(Recorder.formatDuration(0), '0:00', 'zero');
+  assertEqual(Recorder.formatDuration(7000), '0:07', 'seven seconds');
+  assertEqual(Recorder.formatDuration(67000), '1:07', 'a minute and seven');
+  assertEqual(Recorder.formatDuration(600000), '10:00', 'the cap');
+  assertEqual(Recorder.formatDuration(-5), '0:00', 'a negative duration');
+});
+
+test('a memo is named for when it was recorded', () => {
+  const name = Recorder.nameFor(new Date(2026, 10, 30, 9, 5));
+  assertEqual(name, 'Voice memo 30 Nov, 09:05', 'the name is wrong');
+  assert(/^Voice memo /.test(Recorder.nameFor()), 'the default name is wrong');
+});
+
+test('the recorder reports whether this browser can record at all', () => {
+  const supported = Recorder.supported();
+  assertEqual(typeof supported, 'boolean', 'supported() is not a boolean');
+  assertEqual(typeof Recorder.pickMime(), 'string', 'pickMime() is not a string');
+  assert(Recorder.MAX_MS === 600000, 'the ten minute cap changed');
+  assert(Recorder.candidates.length >= 3, 'the format list shrank');
+});
+
+test('the capture sheet offers a voice memo and says there is no transcript', () => {
+  const app = fs.readFileSync(path.join(APP, 'js', 'app.js'), 'utf8');
+  assert(/recordMemo/.test(app), 'the record button is not wired');
+  assert(/no transcript/i.test(app), 'the sheet does not say there is no transcript');
+  assert(/pendingVoice/.test(app), 'recorded memos are not staged for the note');
 });
 
 /* ------------------------------------------------------------------ */

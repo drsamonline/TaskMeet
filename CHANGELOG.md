@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.20.0 — 30 November 2026
+
+D5, the half of it that needs nothing from anyone: record a voice memo on the device.
+
+### Added
+
+- **Voice memos.** The quick-capture sheet has a record button: it records through the
+  browser's own MediaRecorder, stops at ten minutes, names the memo for when it was
+  made ("Voice memo 30 Nov, 09:05"), and attaches it to the note when the note is
+  saved. It plays back from the attachment list.
+- `js/recorder.js` holds the format negotiation, the duration formatting and the
+  naming, so all three are tested. The browser picks the first format it supports
+  (Opus in WebM, Ogg, then MP4).
+- Nothing is uploaded, and nothing is transcribed — the sheet says "no transcript" next
+  to the button rather than leaving the gap to be discovered later.
+
+### Not added, and why
+
+- **Transcription.** Speech to text needs a model and a licence decision, and it is the
+  one part of D5 that is not mine to make. The recording is the durable half: a memo
+  captured today can be transcribed by a later version without being re-recorded.
+
+### Verified
+
+- `node tests/test.mjs` — 118 checks, four for the recorder (durations, naming,
+  support detection, and that the sheet admits there is no transcript).
+- `node scripts/smoke-extra.mjs` — 7 checks, including a real recording: with a fake
+  microphone, Chromium recorded two seconds and stored a 7 KB `audio/webm` attachment
+  owned by the note.
+- `node scripts/smoke.mjs` — 75 checks.
+
 ## 1.19.0 — 30 November 2026
 
 C7, and still no new dependency: the formats are read with what the app already ships.

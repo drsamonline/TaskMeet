@@ -566,7 +566,7 @@
   }
 
   function capture() {
-         openModal('Quick capture', `<p class="text-[12px] on-accent-soft mt-0 mb-4">Save a thought to your local inbox. Nothing leaves this browser.</p>        <div class="mb-2 flex flex-wrap items-center justify-between gap-2"><label class="flex items-center gap-2 text-[10px] font-semibold on-accent-soft">Template<select id="captureTemplate" class="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-[10px]"><option value="">Blank note</option></select></label><button id="pasteCapture" type="button" class="rounded-lg border border-[var(--color-line)] px-2.5 py-1.5 text-[10px] font-semibold text-[var(--color-primary)]">Paste from clipboard</button></div><textarea id="captureText" autofocus rows="5" placeholder="A decision, a meeting note, something to remember…" class="w-full rounded-xl border border-[var(--color-line)] p-3.5 text-[13px] outline-none focus:border-[var(--color-primary)] resize-y"></textarea><div id="captureRelated" class="mt-2" aria-live="polite"></div>${filePicker('captureFiles')}<div class="flex flex-wrap items-center justify-between gap-2 mt-3"><div class="flex flex-wrap gap-2"><button class="type-chip selected" data-type="Note">Note</button><button class="type-chip" data-type="Meeting">Meeting</button><button class="type-chip" data-type="Decision">Decision</button><button class="type-chip" data-type="Task">Task</button></div><button id="analyzeCapture" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[10px] font-semibold on-accent hover:bg-[var(--color-accent)]">Analyze locally ✦</button></div><div id="lensResult" class="hidden mt-3 rounded-xl border border-[var(--color-line)] bg-[var(--color-accent)] p-3"></div><div class="flex justify-between items-center mt-5"><span class="text-[10px] on-accent-soft">Saved on this device</span><button id="saveCapture" class="rounded-lg bg-[var(--color-primary)] px-4 py-2.5 text-[11px] font-semibold text-[var(--color-primary-contrast)]">Save capture</button></div>`); 
+         openModal('Quick capture', `<p class="text-[12px] on-accent-soft mt-0 mb-4">Save a thought to your local inbox. Nothing leaves this browser.</p>        <div class="mb-2 flex flex-wrap items-center justify-between gap-2"><label class="flex items-center gap-2 text-[10px] font-semibold on-accent-soft">Template<select id="captureTemplate" class="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-[10px]"><option value="">Blank note</option></select></label><button id="pasteCapture" type="button" class="rounded-lg border border-[var(--color-line)] px-2.5 py-1.5 text-[10px] font-semibold text-[var(--color-primary)]">Paste from clipboard</button></div><textarea id="captureText" autofocus rows="5" placeholder="A decision, a meeting note, something to remember…" class="w-full rounded-xl border border-[var(--color-line)] p-3.5 text-[13px] outline-none focus:border-[var(--color-primary)] resize-y"></textarea><div id="captureRelated" class="mt-2" aria-live="polite"></div>${filePicker('captureFiles')}${recordButton()}<div class="flex flex-wrap items-center justify-between gap-2 mt-3"><div class="flex flex-wrap gap-2"><button class="type-chip selected" data-type="Note">Note</button><button class="type-chip" data-type="Meeting">Meeting</button><button class="type-chip" data-type="Decision">Decision</button><button class="type-chip" data-type="Task">Task</button></div><button id="analyzeCapture" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[10px] font-semibold on-accent hover:bg-[var(--color-accent)]">Analyze locally ✦</button></div><div id="lensResult" class="hidden mt-3 rounded-xl border border-[var(--color-line)] bg-[var(--color-accent)] p-3"></div><div class="flex justify-between items-center mt-5"><span class="text-[10px] on-accent-soft">Saved on this device</span><button id="saveCapture" class="rounded-lg bg-[var(--color-primary)] px-4 py-2.5 text-[11px] font-semibold text-[var(--color-primary-contrast)]">Save capture</button></div>`); 
            attachRelatedHints($('#captureText'), $('#captureRelated'));
            $$('.type-chip', panel).forEach(button => button.onclick = () => {
         $$('.type-chip', panel).forEach(item => item.classList.remove('selected'));
@@ -635,6 +635,10 @@
        const note = { id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, text, type: $('.type-chip.selected', panel)?.dataset.type || 'Note', date: new Date().toLocaleDateString() };
        state.inbox.unshift(note);
        await storeFiles($('#captureFiles').files, 'note', note.id);
+       if (pendingVoice.length) {
+         await storeFiles(pendingVoice.slice(), 'note', note.id);
+         pendingVoice.length = 0;
+       }
        save();
        closeModal();
        notify('Capture saved to your inbox.');
@@ -804,6 +808,11 @@
     const image = /^image\/(jpeg|png|webp|gif|avif)$/i.test(file.type) || /\.(jpe?g|png|webp|gif|avif)$/i.test(file.name);
     if (file.size > 20 * 1024 * 1024) throw new Error(`${file.name} is over the 20 MB file limit.`);
     const id = `media-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+    if (/^audio\//i.test(file.type || '') || /\.(webm|ogg|mp3|m4a|wav)$/i.test(file.name)) {
+      // Audio arrives compressed and stays that way; gzipping it again costs time and
+      // saves nothing.
+      return { id, blob: file, encoding: '', meta: { id, name: file.name, type: 'audio', mime: file.type || 'audio/webm', size: file.size, originalSize: file.size, caption: '', duration: 0, text: '' } };
+    }
     if (image) {
       if (!('createImageBitmap' in window)) throw new Error('This browser cannot resize images automatically.');
       const bitmap = await createImageBitmap(file);
@@ -836,8 +845,71 @@
     return { id, blob, encoding, meta: { id, name: file.name, type: 'document', mime: file.type || 'application/octet-stream', size: blob.size, originalSize: file.size, caption: '', compressed: encoding === 'gzip' } };
   }
 
+  function recordButton() {
+    return `<div class="mt-3 flex flex-wrap items-center gap-2"><button id="recordMemo" type="button" class="rounded-lg border border-[var(--color-line)] bg-white px-3 py-2 text-[10px] font-semibold text-[var(--color-primary)]">Record a voice memo</button><span id="recordStatus" role="status" aria-live="polite" class="text-[9px] on-accent-soft">Recorded here, never uploaded · no transcript</span></div>`;
+  }
+
   function filePicker(id, label = 'Attach photos or documents') {
     return `<div class="mt-3 flex flex-wrap items-center gap-2"><input id="${id}" type="file" multiple accept="image/*,.pdf,.txt,.md,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv" class="sr-only" aria-label="${escapeHTML(label)}"><button type="button" class="choose-attachments rounded-lg border border-[var(--color-line)] bg-white px-3 py-2 text-[10px] font-semibold text-[var(--color-primary)]" data-input="${id}">＋ ${label}</button><span class="attachment-selection text-[9px] on-accent-soft" data-selection="${id}">Up to 8 files · images optimized on this device</span></div>`;
+  }
+
+  // ---- voice memos ---------------------------------------------------------
+  // Recorded on the device, attached to the note, played back from the attachment
+  // list. No transcript: that needs a model and a licence this repository does not
+  // ship, and the sheet says so.
+  let recorder = null;
+  const pendingVoice = [];
+
+  async function toggleRecording() {
+    const Rec = window.TaskMeetRecorder;
+    const button = $('#recordMemo');
+    const status = $('#recordStatus');
+    if (!Rec?.supported()) {
+      if (status) status.textContent = 'This browser cannot record audio.';
+      return;
+    }
+    if (recorder) {
+      recorder.stop();
+      return;
+    }
+    const mime = Rec.pickMime();
+    if (!mime) {
+      if (status) status.textContent = 'This browser has no supported audio format.';
+      return;
+    }
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (_) {
+      if (status) status.textContent = 'Microphone permission was refused.';
+      return;
+    }
+    const chunks = [];
+    const started = Date.now();
+    const media = new MediaRecorder(stream, { mimeType: mime });
+    recorder = media;
+    media.ondataavailable = event => { if (event.data && event.data.size) chunks.push(event.data); };
+    media.onstop = () => {
+      stream.getTracks().forEach(track => track.stop());
+      recorder = null;
+      if (button) button.textContent = 'Record a voice memo';
+      const duration = Date.now() - started;
+      const blob = new Blob(chunks, { type: mime });
+      if (!blob.size) {
+        if (status) status.textContent = 'Nothing was recorded.';
+        return;
+      }
+      const name = `${window.TaskMeetRecorder.nameFor(new Date())}.${/mp4|mpeg/.test(mime) ? 'm4a' : 'webm'}`;
+      const file = new File([blob], name, { type: mime });
+      pendingVoice.push(file);
+      if (status) status.textContent = `Recorded ${window.TaskMeetRecorder.formatDuration(duration)} — no transcript. It attaches to the note when you save it.`;
+      const selection = $('.attachment-selection');
+      if (selection) selection.textContent = `${pendingVoice.length} voice memo(s) ready to attach`;
+    };
+    media.start();
+    if (button) button.textContent = 'Stop recording';
+    if (status) status.textContent = 'Recording…';
+    setTimeout(() => { if (recorder === media) media.stop(); }, Rec.MAX_MS);
   }
 
   // Text-like attachments carry their text into the vault so search can reach it.
@@ -913,6 +985,7 @@
   document.addEventListener('click', event => {
     const choose = event.target.closest('.choose-attachments');
     if (choose) { $(`#${choose.dataset.input}`)?.click(); return; }
+    if (event.target.closest('#recordMemo')) { toggleRecording(); return; }
     const download = event.target.closest('.download-attachment');
     if (download) downloadAttachment(download.dataset.id).catch(() => notify('Could not open this attachment.'));
   });

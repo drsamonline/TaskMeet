@@ -52,7 +52,8 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | D2 | Confidence score per extracted decision with one-click reject | Every extracted decision arrived as Tentative with no way to say otherwise; each candidate now carries its own confidence | S | Low | P1 | done |
 | D3 | Duplicate-decision check before a decision is logged (warn, do not block) | The same decision was logged twice from two meetings | M | Med | P2 | done |
 | D4 | Paste-from-clipboard button on the capture modal | Every capture started with a manual select-all | S | Low | P1 | done |
-| D5 | Audio memo capture with on-device transcription | Voice notes are how half of a meeting actually gets recorded — but this needs a model and a licence decision | L | High | P3 | open |
+| D5 | Voice memos: record on the device (MediaRecorder, ten-minute cap, named by time), attached to the note, played back from the attachment list | A spoken note had nowhere to go. **No transcript** — that needs a model and a licence, recorded as D8 | M | Med | P2 | done |
+| D8 | Transcribe voice memos on the device | D5 records and stores; turning speech into text needs a model and a licence decision | L | High | P3 | open |
 | D6 | Meeting templates in the capture sheet | Templates existed; nobody found them | S | Low | P2 | done |
 | D7 | Split a note into decisions and actions with an editable checklist (owner + due per item, select all/none) | The meeting flow lacked per-item correction before the task existed | M | Med | P2 | done |
 
@@ -199,6 +200,6 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | Blocked on a human | 3 (I8 screen reader, O1 Pages, O2 repo metadata) |
 | Cancelled | 2 (O3 second host — GitHub Pages only; P4 Hindi UI — English only) |
 | Declined with evidence | 1 (J4 theme CSS split — measured at 32 KB gzipped total) |
-| Done | 76 (A0, A1, A2, A3, A4, A7, A8, B3, B5, B6, C1, C2, C3, C5, C6, D1, D2, D3, D4, D6, D7, E1, E2, E3, E4, E5, E6, F1, F3, F4, F5, F6, G1, G2, G3, G4, G5, H2, H3, H4, I1, I2, I3, I4, I5, I6, I7, J1, J2, J5, K2, K6, K7, K8, L1, L2, L3, L5, M1, M2, M3, M4, M5, M6, N1, N2, N3, N4, N5, N6, O5, O6, C4, C7) |
+| Done | 77 (A0, A1, A2, A3, A4, A7, A8, B3, B5, B6, C1, C2, C3, C5, C6, D1, D2, D3, D4, D6, D7, E1, E2, E3, E4, E5, E6, F1, F3, F4, F5, F6, G1, G2, G3, G4, G5, H2, H3, H4, I1, I2, I3, I4, I5, I6, I7, J1, J2, J5, K2, K6, K7, K8, L1, L2, L3, L5, M1, M2, M3, M4, M5, M6, N1, N2, N3, N4, N5, N6, O5, O6, C4, C7, D5) |
 
 Counted from this file, not estimated: every row whose first cell matches `[A-P]<n>`. Re-run the count after editing.

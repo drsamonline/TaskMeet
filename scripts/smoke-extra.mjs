@@ -46,7 +46,13 @@ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const base = `http://127.0.0.1:${server.address().port}/play/`;
 process.stdout.write(`serving ${DOCS} at ${base}\n\n`);
 
-const browser = await puppeteer.launch({ executablePath: EXECUTABLE, headless: 'new', args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+// A fake microphone lets the voice-memo check run without a device.
+const browser = await puppeteer.launch({
+  executablePath: EXECUTABLE,
+  headless: 'new',
+  args: ['--no-sandbox', '--disable-dev-shm-usage', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']
+});
+await browser.defaultBrowserContext().overridePermissions(base.replace(/\/play\/$/, ''), ['microphone']);
 
 try {
   // ---- the waiting-on board
@@ -166,6 +172,40 @@ try {
   }));
   check('an encrypted vault is stored as ciphertext, locks on reload and opens with the passphrase', stored && lockShown && refused && !opened.lock && opened.stat === beforeCount, JSON.stringify({ stored, lockShown, refused, beforeCount, opened }));
   await enc.close();
+
+  // ---- a voice memo is recorded on the device and attached to the note
+  const voice = await browser.newPage();
+  await voice.setViewport({ width: 1280, height: 900 });
+  await voice.goto(base, { waitUntil: 'load' });
+  await new Promise(resolve => setTimeout(resolve, 600));
+  // The encryption check above left a locked vault in this origin, and a locked vault
+  // refuses writes by design. Start this check from a clean one.
+  await voice.evaluate(() => localStorage.clear());
+  await voice.goto(base, { waitUntil: 'load' });
+  await new Promise(resolve => setTimeout(resolve, 700));
+  await voice.evaluate(() => document.querySelector('#skipWelcome')?.click());
+  await voice.evaluate(() => document.querySelector('#captureBtn')?.click());
+  await new Promise(resolve => setTimeout(resolve, 500));
+  await voice.evaluate(() => document.querySelector('#recordMemo')?.click());
+  await new Promise(resolve => setTimeout(resolve, 2200));
+  const recordingText = await voice.evaluate(() => document.querySelector('#recordStatus')?.textContent || '');
+  await voice.evaluate(() => document.querySelector('#recordMemo')?.click());
+  await new Promise(resolve => setTimeout(resolve, 1200));
+  await voice.evaluate(() => {
+    document.querySelector('#captureText').value = 'Voice memo check';
+    document.querySelector('#saveCapture')?.click();
+  });
+  await new Promise(resolve => setTimeout(resolve, 2500));
+  const memo = await voice.evaluate(() => {
+    const vault = window.TaskMeetVault.unseal(localStorage.getItem('taskmeet-vault-v1')).vault || {};
+    const audio = (vault.storyMedia || []).filter(item => item.type === 'audio');
+    return {
+      count: audio.length, name: audio[0]?.name || '', size: audio[0]?.size || 0, owner: audio[0]?.ownerType || '',
+      notes: (vault.inbox || []).length, status: document.querySelector('#recordStatus')?.textContent || ''
+    };
+  });
+  check('a voice memo is recorded on the device and attached to the note', /Recording/.test(recordingText) && memo.count === 1 && memo.size > 0 && memo.owner === 'note', JSON.stringify({ recordingText, memo }));
+  await voice.close();
 
   // ---- the meeting review checklist
   const review = await browser.newPage();
