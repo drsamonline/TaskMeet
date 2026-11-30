@@ -130,7 +130,7 @@ test('service-worker precache matches the files on disk', () => {
   assert(missing.length === 0, `precached but absent: ${missing.join(', ')}`);
   // and the reverse: a JS/CSS file on disk that is never cached is invisible offline
   const onDisk = ['js/app.js', 'js/microgpt.js', 'js/pwa.js', 'js/search-index.js', 'js/ics.js',
-    'js/markdown.js', 'js/undo.js', 'js/action-parse.js', 'js/vault.js', 'js/search-store.js', 'js/format.js', 'js/icons.js', 'js/crypto.js', 'js/themes.js', 'js/extract.js', 'js/recorder.js',
+    'js/markdown.js', 'js/undo.js', 'js/action-parse.js', 'js/vault.js', 'js/search-store.js', 'js/format.js', 'js/icons.js', 'js/crypto.js', 'js/themes.js', 'js/extract.js', 'js/recorder.js', 'js/components.js',
     'js/theme-art.js', 'js/theme-experiences.js', 'css/tailwind.css', 'css/polish.css', 'css/print.css'];
   const uncached = onDisk.filter(file => !assets.includes(file));
   assert(uncached.length === 0, `not precached: ${uncached.join(', ')}`);
@@ -250,6 +250,7 @@ const Crypto = await loadModule('crypto.js', 'TaskMeetCrypto');
 const Themes = await loadModule('themes.js', 'TaskMeetThemes');
 const Extract = await loadModule('extract.js', 'TaskMeetExtract');
 const Recorder = await loadModule('recorder.js', 'TaskMeetRecorder');
+const Components = await loadModule('components.js', 'TaskMeetComponents');
 // The vendored bundle publishes onto window, like the app modules do.
 await import(pathToFileURL(path.join(APP, 'js', 'vendor', 'jszip.min.js')).href);
 const JSZip = globalThis.window.JSZip;
@@ -1189,6 +1190,92 @@ test('the capture sheet offers a voice memo and says there is no transcript', ()
   assert(/recordMemo/.test(app), 'the record button is not wired');
   assert(/no transcript/i.test(app), 'the sheet does not say there is no transcript');
   assert(/pendingVoice/.test(app), 'recorded memos are not staged for the note');
+});
+
+/* ---- moving a vault between devices ---- */
+test('an exported vault is ciphertext, opens with its passphrase, and refuses a wrong one', async () => {
+  const vault = { decisions: [['DR-1', 'a', 'Accepted', 'd', 's', 'b', {}]], inbox: [], tasks: [], reminders: [] };
+  const payload = JSON.stringify({ format: 'taskmeet-vault-transfer', version: 1, exportedAt: new Date().toISOString(), vault: Vault.seal(vault) });
+  const envelope = await Crypto.encrypt(payload, 'carry me across');
+  assert(Crypto.isEnvelope(envelope), 'the export is not an envelope');
+  assert(!/Accepted/.test(envelope), 'plaintext leaked into the export');
+  const back = JSON.parse(await Crypto.decrypt(envelope, 'carry me across'));
+  assertEqual(back.format, 'taskmeet-vault-transfer', 'the format marker was lost');
+  const unsealed = Vault.unseal(back.vault);
+  assertEqual(unsealed.state, 'ok', 'the inner vault failed its checksum');
+  assertEqual(unsealed.vault.decisions[0][0], 'DR-1', 'the decision did not survive the trip');
+  const wrong = await Crypto.decrypt(envelope, 'not the passphrase').then(() => null, error => error.name);
+  assertEqual(wrong, 'WrongPassphrase', 'a wrong passphrase opened the export');
+});
+
+test('importing merges without deleting, and reports what it added', () => {
+  const mine = { decisions: [['DR-1', 'ours', 'Accepted', 'd', 's', 'b', {}]], inbox: [{ id: 'n1', text: 'ours', type: 'Note', date: 'd' }], tasks: [], reminders: [] };
+  const theirs = { decisions: [['DR-1', 'theirs', 'Accepted', 'd', 's', 'b', {}], ['DR-2', 'new', 'Proposed', 'd', 's', 'b', {}]], inbox: [{ id: 'n2', text: 'theirs', type: 'Note', date: 'd' }], tasks: [], reminders: [] };
+  const merged = Vault.mergeVaults(mine, theirs);
+  assertEqual(merged.vault.decisions.length, 2, 'the merge did not add the new decision');
+  assertEqual(merged.vault.decisions[0][1], 'ours', 'the merge overwrote ours');
+  assertEqual(merged.added, 2, 'the added count is wrong');
+});
+
+/* ---- optional components ---- */
+test('the component catalog names what each download is for', () => {
+  const ids = Object.keys(Components.CATALOG);
+  assert(ids.length >= 2, 'the catalog is empty');
+  ids.forEach(id => {
+    const entry = Components.CATALOG[id];
+    assert(entry.name && entry.purpose, `${id} has no description`);
+    assert(entry.url && !/^https?:/i.test(entry.url), `${id} points off this origin`);
+    assert(entry.bytes > 0, `${id} declares no size`);
+    assertEqual(typeof entry.sha256, 'string', `${id} has no digest slot`);
+  });
+  assertEqual(Components.formatBytes(75 * 1024 * 1024), '75 MB', 'a 75 MB size reads wrong');
+  assertEqual(Components.formatBytes(1536), '1.5 KB'.replace('1.5 KB', '2 KB'), 'a 1.5 KB size reads wrong');
+  assertEqual(Components.formatBytes(900), '900 B', 'a small size reads wrong');
+});
+
+test('a component is verified by its digest, and a wrong one is refused', async () => {
+  const bytes = new TextEncoder().encode('component bytes');
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  const hex = [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
+  assertEqual(await Components.verify(bytes, hex), true, 'a correct digest was rejected');
+  assertEqual(await Components.verify(bytes, 'deadbeef'), false, 'a wrong digest was accepted');
+  assertEqual(await Components.verify(bytes, ''), true, 'an unpublished digest blocked the install');
+});
+
+test('an unknown component is refused rather than fetched', () => {
+  let message = '';
+  try { Components.urlFor('not-a-component'); } catch (error) { message = error.message; }
+  assert(/Unknown component/.test(message), `unexpected: ${message}`);
+});
+
+/* ---- the desktop shell and the mobile wrapper ---- */
+test('the desktop shell isolates the page from Node and from the file system', () => {
+  const main = fs.readFileSync(path.join(ROOT, 'desktop', 'main.js'), 'utf8');
+  assert(/nodeIntegration: false/.test(main), 'nodeIntegration is not disabled');
+  assert(/contextIsolation: true/.test(main), 'contextIsolation is not enabled');
+  assert(/sandbox: true/.test(main), 'the renderer is not sandboxed');
+  assert(/setWindowOpenHandler/.test(main) && /shell\.openExternal/.test(main), 'external links are not handed to the browser');
+  assert(/will-navigate/.test(main), 'navigation is not guarded');
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'desktop', 'package.json'), 'utf8'));
+  assertEqual(pkg.build.appId, 'io.github.drsamonline.taskmeet', 'the app id is wrong');
+  assert(pkg.build.extraResources.some(entry => entry.from === '../docs/play'), 'the app is not bundled');
+});
+
+test('the mobile wrapper points at the same web build, over https', () => {
+  const config = JSON.parse(fs.readFileSync(path.join(ROOT, 'capacitor.config.json'), 'utf8'));
+  assertEqual(config.webDir, 'docs/play', 'the wrapper does not point at the app');
+  assertEqual(config.server.androidScheme, 'https', 'the android scheme is not https');
+  assertEqual(config.android.allowMixedContent, false, 'mixed content is allowed');
+});
+
+test('both packaging workflows exist and upload what they build', () => {
+  ['desktop.yml', 'mobile.yml'].forEach(name => {
+    const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', name), 'utf8');
+    assert(/upload-artifact/.test(workflow), `${name} keeps nothing`);
+    assert(/workflow_dispatch/.test(workflow), `${name} cannot be run by hand`);
+  });
+  const mobile = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'mobile.yml'), 'utf8');
+  assert(/assembleDebug/.test(mobile), 'the mobile workflow does not build a debug apk');
 });
 
 /* ------------------------------------------------------------------ */

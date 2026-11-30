@@ -1,0 +1,29 @@
+{
+  "name": "taskmeet-desktop",
+  "productName": "TaskMeet",
+  "version": "1.21.0",
+  "description": "TaskMeet as a desktop window",
+  "main": "main.js",
+  "private": true,
+  "license": "SEE LICENSE IN ../LICENSE",
+  "author": "Dr Sohil Momin",
+  "homepage": "https://drsamonline.github.io/TaskMeet/",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "io.github.drsamonline.taskmeet",
+    "productName": "TaskMeet",
+    "files": ["main.js", "package.json"],
+    "extraResources": [{ "from": "../docs/play", "to": "app" }],
+    "directories": { "output": "../dist-desktop" },
+    "win": { "target": ["nsis"] },
+    "mac": { "target": ["dmg"], "category": "public.app-category.productivity" },
+    "linux": { "target": ["AppImage"] }
+  }
+}

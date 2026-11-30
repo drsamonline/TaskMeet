@@ -1,0 +1,43 @@
+name: desktop
+
+# Builds the Electron installers. Run by hand or on a tag — never on every push, because
+# three platform builds take longer than the whole test suite.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install the shell's tools
+        working-directory: desktop
+        run: npm install --no-audit --no-fund
+      - name: Build the installer
+        working-directory: desktop
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: npm run build
+      - name: Keep the installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: taskmeet-desktop-${{ matrix.os }}
+          path: |
+            dist-desktop/*.exe
+            dist-desktop/*.dmg
+            dist-desktop/*.AppImage
+          if-no-files-found: warn

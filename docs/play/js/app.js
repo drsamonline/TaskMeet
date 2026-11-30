@@ -347,6 +347,64 @@
     return { format: 'taskmeet-vault', version: 1, exportedAt: new Date().toISOString(), data: state };
   }
 
+  // ---- moving the vault to another device ------------------------------------
+  // P1, the manual shape: one encrypted file, carried by whatever you already use to
+  // move files (your own Drive, a USB stick, a message to yourself). Nothing runs in
+  // the background and no cloud account is connected.
+  async function exportEncryptedVault() {
+    const passphrase = prompt('Passphrase for the exported file.\n\nYou will need it on the other device, and it is not stored anywhere.');
+    if (passphrase === null) return;
+    if (passphrase.length < 8) { notify('Use at least eight characters for the export passphrase.'); return; }
+    const payload = JSON.stringify({
+      format: 'taskmeet-vault-transfer',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      vault: window.TaskMeetVault.seal(state)
+    });
+    const envelope = await window.TaskMeetCrypto.encrypt(payload, passphrase);
+    const blob = new Blob([envelope], { type: 'application/json' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `taskmeet-${new Date().toISOString().slice(0, 10)}.tmvault`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 2000);
+    notify('Exported. Carry that file to the other device and import it there.');
+  }
+
+  async function importEncryptedVault(file) {
+    const text = await file.text();
+    if (!window.TaskMeetCrypto?.isEnvelope(text)) { notify('That file is not an encrypted TaskMeet vault.'); return; }
+    const passphrase = prompt('Passphrase for this file');
+    if (passphrase === null) return;
+    let inner;
+    try {
+      inner = JSON.parse(await window.TaskMeetCrypto.decrypt(text, passphrase));
+    } catch (error) {
+      notify(error.name === 'WrongPassphrase' ? 'That passphrase does not open this file.' : 'Could not read that file.');
+      return;
+    }
+    const unsealed = window.TaskMeetVault.unseal(inner.vault);
+    if (!unsealed.vault) { notify('The file opened but its vault failed its integrity check.'); return; }
+    const merge = window.confirm('Merge into this vault?\n\nOK merges — nothing here is deleted.\nCancel replaces this vault with the file.');
+    const incoming = unsealed.vault;
+    if (merge) {
+      const merged = window.TaskMeetVault.mergeVaults(state, incoming);
+      state = { ...state, ...merged.vault };
+      notify(`Merged ${merged.added ?? 0} record(s) from the file. Nothing was deleted.`);
+    } else {
+      state = { ...initialState, ...incoming };
+      notify('This vault was replaced by the file.');
+    }
+    save();
+    applyPersonalization();
+    renderStats();
+    renderDecisionList();
+    renderWaitingBoard();
+    renderTasks();
+    renderRadar();
+    renderNotificationBadge();
+  }
+
   async function downloadVaultBackup() {
     const includeFiles = Boolean($('#backupIncludeFiles')?.checked) && (state.storyMedia || []).length > 0;
     if (!includeFiles) {
@@ -1759,13 +1817,20 @@
   function bindVaultBackup() {
     const section = document.createElement('section');
     section.className = 'rounded-2xl bg-white border border-[var(--color-line)] p-5 lg:col-span-2';
-    section.innerHTML = '<h2 class="m-0 font-heading text-[15px] font-bold">Vault backup</h2><p class="mt-1 text-[10px] on-accent-soft">Export or restore your notes, decisions, tasks, and preferences. Attachments are stored separately in this browser and are not included.</p><div class="mt-3 flex flex-wrap gap-2"><button id="exportVault" type="button" class="rounded-lg bg-[var(--color-primary)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary-contrast)]">Download backup</button><button id="importVault" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Restore backup</button><label class="flex items-center gap-2 rounded-lg border border-[var(--color-line)] px-3 py-2 text-[10px] font-semibold on-accent-soft"><input id="backupIncludeFiles" type="checkbox" class="accent-[var(--color-primary)]">Include attachment files (.zip)</label><input id="vaultBackupFile" type="file" accept="application/json,.json,application/zip,.zip" class="sr-only" aria-label="Choose a TaskMeet backup"></div><div class="mt-4 border-t border-[var(--color-line)] pt-4"><h3 class="m-0 text-[12px] font-semibold">Markdown</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">One .md file per decision and per note, plus a tasks and reminders index, with the structured fields in front matter. A ZIP, built on this device.</p><div class="flex flex-wrap gap-2"><button id="exportMarkdown" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export Markdown (.zip)</button><button id="exportCsv" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export ledger (.csv)</button><button id="printView" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Print this view</button></div></div><div class="mt-4 border-t border-[var(--color-line)] pt-4"><h3 class="m-0 text-[12px] font-semibold">Encryption</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">Optional. Encrypts the vault in this browser with a passphrase it never stores. Losing the passphrase loses the vault.</p><p id="encryptionState" class="mt-0 mb-2 text-[10px] on-accent-soft"></p><div class="flex flex-wrap gap-2"><button id="encryptVault" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Encrypt this vault</button><button id="decryptVault" type="button" hidden class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-danger)]">Remove encryption</button></div><div class="mt-4 border-t border-[var(--color-line)] pt-4"><h3 class="m-0 text-[12px] font-semibold">Calendar</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">Open reminders and decision review dates as an .ics file. Import it into Google Calendar, Apple Calendar, or Outlook — the file is built on this device.</p><div class="flex flex-wrap gap-2"><button id="exportCalendar" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export calendar (.ics)</button><button id="importCalendar" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Import calendar (.ics)</button><input id="calendarFile" type="file" accept="text/calendar,.ics" class="sr-only" aria-label="Choose a calendar file to import"><button id="installApp" type="button" hidden class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Install as an app</button></div><p id="offlineStatus" class="mt-2 mb-0 text-[10px] on-accent-soft"></p><p id="storageUsage" class="mt-1 mb-0 text-[10px] on-accent-soft"></p></div>';
+    section.innerHTML = '<h2 class="m-0 font-heading text-[15px] font-bold">Vault backup</h2><p class="mt-1 text-[10px] on-accent-soft">Export or restore your notes, decisions, tasks, and preferences. Attachments are stored separately in this browser and are not included.</p><div class="mt-3 flex flex-wrap gap-2"><button id="exportVault" type="button" class="rounded-lg bg-[var(--color-primary)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary-contrast)]">Download backup</button><button id="importVault" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Restore backup</button><label class="flex items-center gap-2 rounded-lg border border-[var(--color-line)] px-3 py-2 text-[10px] font-semibold on-accent-soft"><input id="backupIncludeFiles" type="checkbox" class="accent-[var(--color-primary)]">Include attachment files (.zip)</label><input id="vaultBackupFile" type="file" accept="application/json,.json,application/zip,.zip" class="sr-only" aria-label="Choose a TaskMeet backup"></div><div class="mt-4 border-t border-[var(--color-line)] pt-4"><h3 class="m-0 text-[12px] font-semibold">Markdown</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">One .md file per decision and per note, plus a tasks and reminders index, with the structured fields in front matter. A ZIP, built on this device.</p><div class="flex flex-wrap gap-2"><button id="exportMarkdown" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export Markdown (.zip)</button><button id="exportCsv" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export ledger (.csv)</button><button id="printView" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Print this view</button></div></div><div class="mt-4 border-t border-[var(--color-line)] pt-4"><h3 class="m-0 text-[12px] font-semibold">Encryption</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">Optional. Encrypts the vault in this browser with a passphrase it never stores. Losing the passphrase loses the vault.</p><p id="encryptionState" class="mt-0 mb-2 text-[10px] on-accent-soft"></p><div class="flex flex-wrap gap-2"><button id="encryptVault" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Encrypt this vault</button><button id="decryptVault" type="button" hidden class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-danger)]">Remove encryption</button></div><div class="mt-4 border-t border-[var(--color-line)] pt-4"><h3 class="m-0 text-[12px] font-semibold">Move this vault to another device</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">Exports one encrypted file. Carry it with your own Drive, a stick, or a message to yourself; there is no account and nothing runs in the background.</p><div class="flex flex-wrap gap-2"><button id="exportTransfer" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export encrypted file</button><input id="importTransferFile" type="file" accept=".tmvault,application/json" class="sr-only" aria-label="Choose an encrypted vault file to import"><button id="importTransfer" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Import from a file</button></div></div><div class="mt-4 border-t border-[var(--color-line)] pt-4"><h3 class="m-0 text-[12px] font-semibold">Calendar</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">Open reminders and decision review dates as an .ics file. Import it into Google Calendar, Apple Calendar, or Outlook — the file is built on this device.</p><div class="flex flex-wrap gap-2"><button id="exportCalendar" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export calendar (.ics)</button><button id="importCalendar" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Import calendar (.ics)</button><input id="calendarFile" type="file" accept="text/calendar,.ics" class="sr-only" aria-label="Choose a calendar file to import"><button id="installApp" type="button" hidden class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Install as an app</button></div><p id="offlineStatus" class="mt-2 mb-0 text-[10px] on-accent-soft"></p><p id="storageUsage" class="mt-1 mb-0 text-[10px] on-accent-soft"></p></div>';
     const settingsGrid = $('#alternateView .max-w-\\[820px\\]');
     if (!settingsGrid || $('#exportVault')) return;
     settingsGrid.append(section);
     $('#exportVault').onclick = downloadVaultBackup;
     $('#importVault').onclick = () => $('#vaultBackupFile').click();
     $('#exportCalendar').onclick = exportCalendar;
+    $('#exportTransfer').onclick = () => exportEncryptedVault().catch(error => notify(error.message || 'Could not export.'));
+    $('#importTransfer').onclick = () => $('#importTransferFile').click();
+    $('#importTransferFile').onchange = async event => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      try { await importEncryptedVault(file); } catch (error) { notify(error.message || 'Could not import that file.'); }
+    };
     $('#encryptVault').onclick = enableEncryption;
     $('#decryptVault').onclick = disableEncryption;
     renderVaultSecurity();

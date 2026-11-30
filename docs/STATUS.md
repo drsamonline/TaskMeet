@@ -4,7 +4,7 @@ The pending page. Every row is a claim with the command that proves it. Run the 
 
 Repo: <https://github.com/drsamonline/TaskMeet> · App: `docs/play/` · Landing: `docs/index.html` · Release: [v1.0.0](https://github.com/drsamonline/TaskMeet/releases/tag/v1.0.0)
 
-_Updated: 29 November 2026 · release 1.20.0 · 98 tracked files_
+_Updated: 29 November 2026 · release 1.21.0 · 104 tracked files_
 
 ## 1. Done
 
@@ -116,6 +116,10 @@ _Updated: 29 November 2026 · release 1.20.0 · 98 tracked files_
 | 104 | Attachment text indexed (text formats) and openable from a hit | unit → 3 extraction checks; browser → a phrase inside an attached .txt returned one hit owned by DR-0018 |
 | 105 | Office documents and simple PDFs read without a new dependency | unit → 5 checks (docx order, xlsx strings, pptx order, PDF stream, broken archive refused); browser → a real .docx answered a phrase from inside it |
 | 106 | Voice memos recorded on the device and attached to the note | `smoke:extra` → `a voice memo is recorded on the device and attached to the note` (fake microphone, 7 KB audio/webm stored); unit → 4 recorder checks |
+| 107 | Encrypted export/import between devices | unit → 2 checks; browser → a decision created in one profile merged into another ("Merged 1 record(s)") |
+| 108 | Optional component downloads (cache, digest, progress, remove) | unit → 3 checks; catalog holds whisper and lens with sizes and purposes |
+| 109 | Electron shell with isolation and link handling | unit → shell settings asserted from `desktop/main.js` |
+| 110 | Unsigned APK path via Capacitor | unit → config asserted; built by `mobile.yml`, **not verified here** |
 
 ## 2. Left — blocked on a human or a credential
 

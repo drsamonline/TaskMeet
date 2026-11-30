@@ -175,7 +175,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | O1 | Enable GitHub Pages (one manual click) | The app is not live at any URL | — | — | P0 | blocked |
 | O2 | Repo description, homepage, topics | Empty today; discovery and clarity | — | — | P1 | blocked |
 | O3 | Publish to a second host (Netlify) as a mirror | Dropped by decision on 29 Nov 2026: GitHub Pages only. Nothing else hosts this app | S | Low | P3 | cancelled |
-| O4 | Windows `.exe` / Android `.apk` wrappers like `conqueror-os` | Sibling repos ship them; home-screen install covers most of the need | L | High | P3 | open |
+| O4 | Packaged apps: Electron desktop (three platforms via CI) and an **unsigned** debug APK via Capacitor | A real installer rather than only an installed PWA. Signing the APK is the user's keystore | L | High | P3 | done |
 | O5 | Release artifact: the app zip attached to every tag, notes taken from CHANGELOG | The package is attached by `release.yml`, and `scripts/changelog.mjs` supplies the notes so a release is described once | S | Low | P1 | done |
 | O6 | `robots.txt` and `sitemap.xml` | Nothing indexed the landing page | S | Low | P3 | done |
 
@@ -183,7 +183,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 
 | ID | Enhancement | Why it matters | Effort | Risk | Priority | Status |
 |---|---|---|---|---|---|---|
-| P1 | Cross-device sync via an encrypted file in the user's own cloud drive | The most-requested missing thing for any local-first app; needs a threat-model decision first | L | High | P3 | open |
+| P1 | Cross-device sync — **manual**: one encrypted `.tmvault` file, carried by your own Drive or a stick, merged on import | The vault lived in one browser only. Chosen shape: no account, no background access | L | High | P2 | done |
 | P2 | Team ledger (shared read-only decision log) | Turns a personal tool into a team one; contradicts "no server" | L | High | P3 | open |
 | P3 | Local LLM extraction (WebGPU) instead of the phrase lens | Better extraction, bigger download, model licensing | L | High | P3 | open |
 | P4 | Hindi / Devanagari UI | Cancelled by decision on 30 Nov 2026: English only | M | Med | P3 | cancelled |
@@ -193,13 +193,13 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | Priority | Rows |
 |---|---|
 | P0 | 3 |
-| P1 | 31 |
+| P1 | Cross-device sync — **manual**: one encrypted `.tmvault` file, carried by your own Drive or a stick, merged on import | The vault lived in one browser only. Chosen shape: no account, no background access | L | High | P2 | done |
 | P2 | 40 |
 | P3 | 24 |
 | **Total** | **98** |
 | Blocked on a human | 3 (I8 screen reader, O1 Pages, O2 repo metadata) |
 | Cancelled | 2 (O3 second host — GitHub Pages only; P4 Hindi UI — English only) |
 | Declined with evidence | 1 (J4 theme CSS split — measured at 32 KB gzipped total) |
-| Done | 77 (A0, A1, A2, A3, A4, A7, A8, B3, B5, B6, C1, C2, C3, C5, C6, D1, D2, D3, D4, D6, D7, E1, E2, E3, E4, E5, E6, F1, F3, F4, F5, F6, G1, G2, G3, G4, G5, H2, H3, H4, I1, I2, I3, I4, I5, I6, I7, J1, J2, J5, K2, K6, K7, K8, L1, L2, L3, L5, M1, M2, M3, M4, M5, M6, N1, N2, N3, N4, N5, N6, O5, O6, C4, C7, D5) |
+| Done | 79 (A0, A1, A2, A3, A4, A7, A8, B3, B5, B6, C1, C2, C3, C5, C6, D1, D2, D3, D4, D6, D7, E1, E2, E3, E4, E5, E6, F1, F3, F4, F5, F6, G1, G2, G3, G4, G5, H2, H3, H4, I1, I2, I3, I4, I5, I6, I7, J1, J2, J5, K2, K6, K7, K8, L1, L2, L3, L5, M1, M2, M3, M4, M5, M6, N1, N2, N3, N4, N5, N6, O5, O6, C4, C7, D5, P1, O4) |
 
 Counted from this file, not estimated: every row whose first cell matches `[A-P]<n>`. Re-run the count after editing.

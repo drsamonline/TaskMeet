@@ -1,5 +1,44 @@
 # Changelog
 
+## 1.21.0 — 30 November 2026
+
+Your four answers, built: on-device transcription chosen, Electron and an unsigned APK
+scaffolded, manual encrypted sync, and the machinery for large features to arrive as
+separate downloads.
+
+### Added
+
+- **Moving the vault between devices (P1, manual).** Settings → *Export encrypted file*
+  writes one `.tmvault` file, encrypted with a passphrase you type; *Import from a file*
+  reads it on the other device, asks the same passphrase, and merges or replaces. No
+  cloud account is connected, nothing runs in the background, and no new permission is
+  requested. Verified between two separate browser profiles: a decision created in one
+  arrived in the other, and the import reported "Merged 1 record(s)".
+- **Optional components (`js/components.js`).** A model is not shipped inside the app:
+  it is a component, fetched once when asked for, cached in Cache Storage, verified
+  against its size and SHA-256, removable again, with real progress rather than a
+  spinner. This is the mechanism your "large features as separate downloads" needs;
+  the catalog names the whisper and lens models with what each is for and how big it is.
+- **Desktop shell (`desktop/`).** Electron with `nodeIntegration: false`,
+  `contextIsolation: true`, `sandbox: true`, no menu, and every external link handed to
+  the real browser. `desktop.yml` builds Windows, macOS and Linux installers on a tag.
+- **Mobile wrapper (`capacitor.config.json`).** `mobile.yml` builds an **unsigned**
+  debug APK: signing needs a keystore, which is yours to create.
+
+### What I could and could not verify
+
+- Verified here: the encrypted export and import end to end between two profiles; the
+  component catalog, its digest check and its refusal of an unknown id; the shell's
+  isolation settings and the packaging configs, by test.
+- **Not verified here, and said plainly:** the installers and the APK. This sandbox
+  cannot fetch Electron's binaries or the Android SDK. Those workflows run on GitHub's
+  runners, and their artifacts are the first real proof.
+
+### Verified
+
+- `node tests/test.mjs` — 126 checks.
+- `node scripts/smoke.mjs` — 75; `node scripts/smoke-extra.mjs` — 7.
+
 ## 1.20.0 — 30 November 2026
 
 D5, the half of it that needs nothing from anyone: record a voice memo on the device.
