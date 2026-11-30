@@ -11,7 +11,7 @@
  */
 'use strict';
 
-const CACHE = 'taskmeet-v26';
+const CACHE = 'taskmeet-v27';
 const SHELL = 'index.html';
 
 const ASSETS = [
@@ -51,6 +51,7 @@ const ASSETS = [
   'js/recorder.js',
   'js/components.js',
   'js/ledger.js',
+  'js/transcribe.js',
   'js/undo.js',
   'js/ics.js',
   'js/pwa.js',
@@ -146,6 +147,10 @@ self.addEventListener('fetch', event => {
   // A ranged request is a resumable download in progress: it must reach the network
   // untouched, or the resume silently restarts.
   if (request.headers.has('range')) return;
+
+  // Optional components are cached by js/components.js itself. Letting the shell cache
+  // them too would store a 30 MB model twice.
+  if (/\/components\//.test(url.pathname)) return;
 
   event.respondWith(fromCacheThenNetwork(request));
 });

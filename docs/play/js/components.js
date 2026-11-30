@@ -28,11 +28,17 @@
   // editing one line. `sha256` is filled in when a component is published.
   const CATALOG = {
     'whisper-tiny': {
-      name: 'Speech to text (whisper.cpp, tiny)',
+      name: 'Speech to text (whisper.cpp, tiny q5_1)',
       purpose: 'Turns a voice memo into words on this device. Nothing is uploaded.',
-      url: 'components/whisper-tiny.bin',
-      bytes: 75 * 1024 * 1024,
-      sha256: ''
+      // The quantised tiny model: 32 MB instead of 75, and the same words for a memo.
+      // `url` is same-origin because Hugging Face's redirect sends CORS for
+      // huggingface.co, not for us, so a browser cannot fetch it directly. `source` is
+      // where scripts/fetch-component.mjs gets it from, server-side, and verifies it.
+      // openai/whisper-tiny holds PyTorch weights; whisper.cpp needs this ggml build.
+      url: 'components/ggml-tiny-q5_1.bin',
+      source: 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q5_1.bin',
+      bytes: 32152673,
+      sha256: '818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7'
     },
     'lens-model': {
       name: 'Local extraction model',
@@ -142,6 +148,7 @@
     const reader = response.body?.getReader?.();
     const started = Date.now();
     let lastTick = started;
+    let lastSnapshot = received;
     if (reader) {
       for (;;) {
         const { done, value } = await reader.read();
@@ -159,8 +166,11 @@
             eta: rate ? (total - received) / rate : 0
           });
         }
-        // Keep the partial every half second, so a dropped tab can resume.
-        if (now - lastTick > 500) {
+        // Keep the partial so a dropped tab can resume — but only every 4 MB. Copying
+        // the whole buffer every half second is quadratic: on a 30 MB model it copies
+        // gigabytes and the install never finishes.
+        if (received - lastSnapshot >= 4 * 1024 * 1024) {
+          lastSnapshot = received;
           lastTick = now;
           const snapshot = new Uint8Array(received);
           let offset = 0;

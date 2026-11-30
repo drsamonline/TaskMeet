@@ -1090,6 +1090,36 @@
     return `<div class="mt-2 flex flex-wrap gap-1.5">${files.map(item => `<button type="button" class="download-attachment inline-flex items-center gap-1 rounded-md border border-[var(--color-line)] bg-[var(--color-accent)] px-2 py-1 text-[9px] on-accent-soft hover:bg-[var(--color-accent)]" data-id="${escapeHTML(item.id)}">${item.type === 'image' ? '▧' : '▤'} ${escapeHTML(item.name)}</button>`).join('')}</div>`;
   }
 
+  // Speech to text, when both pieces are installed. The message when they are not names
+  // which one is missing, because "could not transcribe" helps nobody.
+  async function transcribeAttachment(id) {
+    const item = (state.storyMedia || []).find(record => record.id === id);
+    if (!item) return;
+    if (item.type !== 'audio') { notify('Only a voice memo can be transcribed.'); return; }
+    const state_ = await window.TaskMeetTranscribe.status();
+    if (!state_.ready) {
+      notify(`${state_.reason} Settings → Optional components installs the model.`, { action: 'Settings', onAction: () => $('.sidebar-link[data-view="Settings"]')?.click() });
+      return;
+    }
+    notify('Transcribing on this device…');
+    try {
+      const record = await getStoryMedia(item.id);
+      if (!record?.blob) { notify('That recording could not be read.'); return; }
+      let blob = record.blob;
+      if (record.encoding === 'gzip') {
+        blob = await new Response(blob.stream().pipeThrough(new DecompressionStream('gzip'))).blob();
+      }
+      const result = await window.TaskMeetTranscribe.transcribe(blob);
+      if (!result.text) { notify('No words were recognised in that recording.'); return; }
+      item.text = result.text;
+      save();
+      renderStoryMedia?.();
+      notify(`Transcribed ${result.text.split(/\s+/).length} words. They are searchable now.`);
+    } catch (error) {
+      notify(error.message || 'Transcription failed.');
+    }
+  }
+
   async function downloadAttachment(id) {
     const item = state.storyMedia.find(media => media.id === id);
     const record = await getStoryMedia(id);
@@ -1108,6 +1138,8 @@
     const choose = event.target.closest('.choose-attachments');
     if (choose) { $(`#${choose.dataset.input}`)?.click(); return; }
     if (event.target.closest('#recordMemo')) { toggleRecording(); return; }
+    const transcribeButton = event.target.closest('.transcribe-attachment');
+    if (transcribeButton) { transcribeAttachment(transcribeButton.dataset.id); return; }
     const download = event.target.closest('.download-attachment');
     if (download) downloadAttachment(download.dataset.id).catch(() => notify('Could not open this attachment.'));
   });
@@ -1710,7 +1742,7 @@
     target.innerHTML = `<section class="rounded-2xl border border-[var(--color-line)] bg-[var(--color-accent)] p-6 sm:p-8"><div class="text-[10px] uppercase tracking-[1px] font-bold text-[var(--color-primary)]">The story so far · generated from your vault</div><div class="mt-4 max-w-3xl whitespace-pre-line font-heading text-[18px] leading-[1.8] text-[var(--color-text)]"></div><div class="mt-5 border-t border-[var(--color-line)] pt-3 text-[10px] on-accent-soft">${story.sources.length ? `Drawn from ${escapeHTML(story.sources.join(' · '))}` : 'Your story updates as you add notes, decisions, and tasks.'}</div></section><section class="mt-6 rounded-2xl border border-[var(--color-line)] bg-white p-5"><div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="m-0 font-heading text-[16px] font-bold">Photos & documents</h2><p class="mb-0 mt-1 text-[11px] on-accent-soft">Attach files to any note, decision, or task. Images are optimized before local storage.</p></div><button type="button" id="storyTabAddFiles" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[10px] font-semibold text-[var(--color-primary)]">＋ Add to story</button><input id="storyTabFiles" type="file" multiple accept="image/*,.pdf,.txt,.md,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv" class="sr-only" aria-label="Attach files to your story"></div><div id="storyAttachmentGrid" class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3"></div><div class="mt-3 text-[9px] on-accent-soft">${items.length} files · ${formatBytes(items.reduce((sum, item) => sum + item.size, 0))} stored in this browser</div></section>`;
     $('.whitespace-pre-line', target).textContent = state.story?.trim() || story.text;
     const grid = $('#storyAttachmentGrid', target);
-    grid.innerHTML = items.length ? items.map(item => `<article class="rounded-xl border border-[var(--color-line)] p-3"><div class="flex items-start gap-3">${item.type === 'image' ? `<div class="story-thumb h-16 w-20 shrink-0 overflow-hidden rounded-lg bg-[var(--color-accent)]" data-id="${escapeHTML(item.id)}"></div>` : `<div class="flex h-16 w-20 shrink-0 items-center justify-center rounded-lg bg-[var(--color-accent)] text-[10px] font-bold on-accent-soft">${escapeHTML(item.name.split('.').pop().toUpperCase().slice(0, 5))}</div>`}<div class="min-w-0 flex-1"><div class="truncate text-[11px] font-semibold" title="${escapeHTML(item.name)}">${escapeHTML(item.name)}</div><div class="mt-1 text-[9px] on-accent-soft">${escapeHTML(item.ownerType || 'story')} · ${formatBytes(item.size)}${item.compressed ? ' · optimized' : ''}</div><button class="download-attachment mt-2 text-[10px] font-semibold text-[var(--color-primary)]" data-id="${escapeHTML(item.id)}">Open / download</button></div></div></article>`).join('') : '<p class="m-0 text-[11px] on-accent-soft">No attachments yet. Add them from a quick capture, task, decision, or here.</p>';
+    grid.innerHTML = items.length ? items.map(item => `<article class="rounded-xl border border-[var(--color-line)] p-3"><div class="flex items-start gap-3">${item.type === 'image' ? `<div class="story-thumb h-16 w-20 shrink-0 overflow-hidden rounded-lg bg-[var(--color-accent)]" data-id="${escapeHTML(item.id)}"></div>` : `<div class="flex h-16 w-20 shrink-0 items-center justify-center rounded-lg bg-[var(--color-accent)] text-[10px] font-bold on-accent-soft">${escapeHTML(item.name.split('.').pop().toUpperCase().slice(0, 5))}</div>`}<div class="min-w-0 flex-1"><div class="truncate text-[11px] font-semibold" title="${escapeHTML(item.name)}">${escapeHTML(item.name)}</div><div class="mt-1 text-[9px] on-accent-soft">${escapeHTML(item.ownerType || 'story')} · ${formatBytes(item.size)}${item.compressed ? ' · optimized' : ''}</div><div class="mt-2 flex flex-wrap gap-3"><button class="download-attachment text-[10px] font-semibold text-[var(--color-primary)]" data-id="${escapeHTML(item.id)}">Open / download</button>${item.type === 'audio' ? `<button class="transcribe-attachment text-[10px] font-semibold text-[var(--color-primary)]" data-id="${escapeHTML(item.id)}">${item.text ? 'Transcribe again' : 'Transcribe'}</button>` : ''}</div></div></div></article>`).join('') : '<p class="m-0 text-[11px] on-accent-soft">No attachments yet. Add them from a quick capture, task, decision, or here.</p>';
     $('#storyTabAddFiles', target).onclick = () => $('#storyTabFiles', target).click();
     $('#storyTabFiles', target).onchange = async event => { try { await storeFiles(event.target.files, 'story', 'story'); renderStoryView(); } catch (error) { notify(error.message || 'Could not add those files.'); } };
     items.filter(item => item.type === 'image').forEach(async item => {

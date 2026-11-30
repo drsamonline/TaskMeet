@@ -20,11 +20,11 @@ A private workspace where a meeting note becomes a numbered decision, and every 
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-1.23.0-176b55">
+  <img alt="version" src="https://img.shields.io/badge/version-1.24.0-176b55">
   <img alt="no dependencies at runtime" src="https://img.shields.io/badge/runtime%20deps-0-176b55">
   <img alt="accessibility" src="https://img.shields.io/badge/axe-WCAG%20AA%20clean-176b55">
   <img alt="network calls" src="https://img.shields.io/badge/network%20calls-0-176b55">
-  <img alt="tests" src="https://img.shields.io/badge/tests-217%20passing-176b55">
+  <img alt="tests" src="https://img.shields.io/badge/tests-221%20passing-176b55">
   <img alt="licence" src="https://img.shields.io/badge/licence-PolyForm%20Noncommercial%201.0.0-176b55">
 </p>
 
@@ -124,7 +124,7 @@ is yours to create.
 ## Test
 
 ```bash
-npm test                   # 134 checks, no dependencies: assets, search, calendar, markdown, undo, vault, threat model
+npm test                   # 138 checks, no dependencies: assets, search, calendar, markdown, undo, vault, threat model
 npm run test:coverage      # the same, with a 90% line / 85% function / 70% branch floor
 npm run smoke              # 75 checks in a real browser (needs Chrome + puppeteer-core)
 npm run smoke:extra        # 8 slower browser checks: offline, two tabs, the board, the checklist

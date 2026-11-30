@@ -6,3 +6,6 @@ dist/
 
 # coverage artefacts
 coverage/
+
+# optional components are fetched, not committed
+docs/play/components/*.bin

@@ -1,5 +1,50 @@
 # Changelog
 
+## 1.24.0 — 30 November 2026
+
+The speech model is real, verified and pinned. The runtime is the one piece still missing,
+and this release says so in the app rather than pretending.
+
+### Added
+
+- **`scripts/fetch-component.mjs`** downloads a component server-side, checks its size
+  and SHA-256, and only then writes it into the app. Run once:
+  `node scripts/fetch-component.mjs --id whisper-tiny` — 30.7 MB, digest
+  `818710568da3…c3d7`, pinned in the catalog.
+- **`js/transcribe.js`** is the gate in front of transcription. It reports exactly what
+  is missing — no runtime, no model, or both — and only calls the runtime when both are
+  present. A runtime registers itself as `window.TaskMeetWhisperRuntime`.
+- **A Transcribe action on a voice memo**, which either writes the words into the memo
+  (making them searchable) or tells you which piece to install and takes you to Settings.
+
+### Fixed
+
+- **The partial-download snapshot was quadratic.** It copied the whole buffer every
+  500 ms, so a 30 MB model copied gigabytes and the install crawled; it now snapshots
+  every 4 MB, and the same install completes in about 20 seconds.
+- **The service worker cached optional components too**, storing a 30 MB model twice.
+  Component paths now pass straight through.
+
+### What is honest about the state of this
+
+- The model is **not in git** (`docs/play/components/*.bin` is ignored): 30 MB in a
+  clone is not worth it. A deployment that wants the live site to install the model runs
+  the fetch script before publishing.
+- **The whisper.cpp WASM runtime is not in this build.** Without it the app refuses to
+  transcribe and says which piece is missing. `@remotion/whisper-web` (MIT, 1.4 MB
+  emscripten build) is the package I would vendor as a second component — that is the
+  next step, and it is a dependency decision, not a technical one.
+
+### Verified
+
+- `node tests/test.mjs` — 138 checks, including the pinned digest, the same-origin rule
+  (a catalog may record an upstream `source`; the app only ever fetches its own origin),
+  and both refusal messages.
+- In the browser: the 30 MB model installed in ~21 s and cached; with a stub runtime
+  registered, `transcribe()` returned the runtime's text; without one, it refused with
+  "The speech runtime is present, but the model is not installed."
+- `node scripts/smoke.mjs` — 75; `node scripts/smoke-extra.mjs` — 8.
+
 ## 1.23.0 — 30 November 2026
 
 A component install can no longer half-finish, and the worker was caching half a file.

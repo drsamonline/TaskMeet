@@ -28,9 +28,12 @@ const failures = [];
 // the summary can wait for every body: `await` defers completion by a microtask, and
 // without this the summary printed in the middle of the run.
 const pending = [];
+let chain = Promise.resolve();
 
+// Bodies run one at a time, in declaration order. Running them concurrently let a test
+// that stubs a global change the result of the test beside it.
 function test(name, fn) {
-  pending.push((async () => {
+  chain = chain.then(async () => {
     try {
       await fn();
       passed += 1;
@@ -39,7 +42,8 @@ function test(name, fn) {
       failures.push({ name, error });
       process.stdout.write(`  FAIL ${name}\n       ${error.message}\n`);
     }
-  })());
+  });
+  pending.push(chain);
 }
 
 function assert(condition, message) {
@@ -130,7 +134,7 @@ test('service-worker precache matches the files on disk', () => {
   assert(missing.length === 0, `precached but absent: ${missing.join(', ')}`);
   // and the reverse: a JS/CSS file on disk that is never cached is invisible offline
   const onDisk = ['js/app.js', 'js/microgpt.js', 'js/pwa.js', 'js/search-index.js', 'js/ics.js',
-    'js/markdown.js', 'js/undo.js', 'js/action-parse.js', 'js/vault.js', 'js/search-store.js', 'js/format.js', 'js/icons.js', 'js/crypto.js', 'js/themes.js', 'js/extract.js', 'js/recorder.js', 'js/components.js', 'js/ledger.js',
+    'js/markdown.js', 'js/undo.js', 'js/action-parse.js', 'js/vault.js', 'js/search-store.js', 'js/format.js', 'js/icons.js', 'js/crypto.js', 'js/themes.js', 'js/extract.js', 'js/recorder.js', 'js/components.js', 'js/ledger.js', 'js/transcribe.js',
     'js/theme-art.js', 'js/theme-experiences.js', 'css/tailwind.css', 'css/polish.css', 'css/print.css'];
   const uncached = onDisk.filter(file => !assets.includes(file));
   assert(uncached.length === 0, `not precached: ${uncached.join(', ')}`);
@@ -252,6 +256,7 @@ const Extract = await loadModule('extract.js', 'TaskMeetExtract');
 const Recorder = await loadModule('recorder.js', 'TaskMeetRecorder');
 const Components = await loadModule('components.js', 'TaskMeetComponents');
 const Ledger = await loadModule('ledger.js', 'TaskMeetLedger');
+const Transcribe = await loadModule('transcribe.js', 'TaskMeetTranscribe');
 // The vendored bundle publishes onto window, like the app modules do.
 await import(pathToFileURL(path.join(APP, 'js', 'vendor', 'jszip.min.js')).href);
 const JSZip = globalThis.window.JSZip;
@@ -964,8 +969,18 @@ test('the shipped scripts contain no eval, no Function constructor and no docume
 
 test('no shipped script loads anything from another origin', () => {
   const files = fs.readdirSync(path.join(APP, 'js')).filter(name => name.endsWith('.js'));
-  const offenders = files.filter(name => /https?:\/\/(?!www\.w3\.org)/.test(fs.readFileSync(path.join(APP, 'js', name), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')));
-  assertEqual(offenders, [], 'a script references another origin');
+  const offenders = [];
+  files.forEach(name => {
+    const source = fs.readFileSync(path.join(APP, 'js', name), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    // A component catalog may record where a build script should fetch from; that is
+    // data, not a load. Every load the app performs must stay on this origin.
+    const withoutSources = source.replace(/source:\s*'[^']*'/g, '');
+    if (/https?:\/\/(?!www\.w3\.org)/.test(withoutSources)) offenders.push(name);
+  });
+  assertEqual(offenders, [], 'a script loads something from another origin');
+  const shell = read('index.html');
+  assert(!/<script[^>]+src="https?:/i.test(shell), 'the shell loads a script from another origin');
+  assert(!/<link[^>]+href="https?:/i.test(shell), 'the shell loads a stylesheet or font from another origin');
 });
 
 test('the app declares no inline event handlers', () => {
@@ -1225,6 +1240,8 @@ test('the component catalog names what each download is for', () => {
   ids.forEach(id => {
     const entry = Components.CATALOG[id];
     assert(entry.name && entry.purpose, `${id} has no description`);
+    // The app fetches from its own origin; a remote `source` is only ever read by the
+    // build script, because Hugging Face sends CORS for huggingface.co and not for us.
     assert(entry.url && !/^https?:/i.test(entry.url), `${id} points off this origin`);
     assert(entry.bytes > 0, `${id} declares no size`);
     assertEqual(typeof entry.sha256, 'string', `${id} has no digest slot`);
@@ -1374,6 +1391,47 @@ test('the install path is resumable and verified, by construction', () => {
   assert(/await verify\(bytes, entry\.sha256\)/.test(source), 'the digest is not checked before caching');
   assert(/cache\.delete\(partKey\(url\)\)/.test(source), 'a failed install leaves its partial behind');
   assert(/roomFor\(entry\.bytes\)/.test(source), 'the install does not check for room first');
+});
+
+/* ---- speech to text, gated ---- */
+test('with neither piece installed, transcription says which pieces are missing', async () => {
+  const state = await Transcribe.status();
+  assertEqual(state.ready, false, 'transcription was ready with nothing installed');
+  assert(/runtime nor the model/i.test(state.reason), `the reason is unhelpful: ${state.reason}`);
+  const error = await Transcribe.transcribe(new Blob([new Uint8Array([1, 2, 3])])).then(() => null, problem => problem);
+  assertEqual(error?.name, 'NotReady', 'transcription did not refuse');
+  assert(/runtime nor the model/i.test(error.message), 'the refusal does not say what is missing');
+});
+
+test('a runtime without a model is reported separately from a model without a runtime', async () => {
+  const previous = globalThis.window.TaskMeetWhisperRuntime;
+  globalThis.window.TaskMeetWhisperRuntime = { name: 'test runtime', transcribe: async () => 'words' };
+  try {
+    const state = await Transcribe.status();
+    assertEqual(state.runtime, true, 'the runtime was not seen');
+    assertEqual(state.model, false, 'the model was reported installed');
+    assert(/model is not installed/i.test(state.reason), `the reason is unhelpful: ${state.reason}`);
+  } finally {
+    if (previous) globalThis.window.TaskMeetWhisperRuntime = previous;
+    else delete globalThis.window.TaskMeetWhisperRuntime;
+  }
+});
+
+test('the whisper model is pinned to a real file with a real digest', () => {
+  const entry = Components.CATALOG[Transcribe.COMPONENT];
+  assert(entry, 'the speech component is missing from the catalog');
+  assert(/ggerganov\/whisper\.cpp/.test(entry.source), 'the model is not the ggml build whisper.cpp needs');
+  assert(!/openai\/whisper-tiny/.test(entry.source), 'the catalog points at PyTorch weights');
+  assert(!/^https?:/i.test(entry.url), 'the app would fetch the model cross-origin, which CORS forbids');
+  assertEqual(entry.bytes, 32152673, 'the pinned size changed');
+  assertEqual(entry.sha256, '818710568da3ca15689e31a743197b520007872ff9576237bda97bd1b469c3d7', 'the pinned digest changed');
+});
+
+test('the app offers transcription on a voice memo and names the gap when it cannot', () => {
+  const app = fs.readFileSync(path.join(APP, 'js', 'app.js'), 'utf8');
+  assert(/transcribeAttachment/.test(app), 'the transcribe action is not wired');
+  assert(/transcribe-attachment/.test(app), 'the button is missing from the attachment row');
+  assert(/Settings → Optional components/.test(app), 'the refusal does not point at where to fix it');
 });
 
 /* ------------------------------------------------------------------ */
