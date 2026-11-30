@@ -818,6 +818,103 @@ body[data-mood] #modalPanel [class*="text-[#a1"] {
   contain: paint;
 }
 
+/* The lock screen covers the app until an encrypted vault is opened. */
+#lockScreen {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: var(--color-bg);
+}
+
+#lockScreen[hidden] {
+  display: none;
+}
+
+body.vault-locked > .min-h-screen {
+  visibility: hidden;
+}
+
+.lock-card {
+  width: min(30rem, 100%);
+  padding: 28px;
+  border: 1px solid var(--color-line);
+  border-radius: 18px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-soft);
+}
+
+.lock-mark {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--color-primary);
+  margin-bottom: 16px;
+}
+
+.lock-card h1 {
+  margin: 0 0 8px;
+  font-family: var(--font-heading);
+  font-size: 20px;
+}
+
+.lock-card p {
+  margin: 0 0 14px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--color-muted);
+}
+
+.lock-card label {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+  color: var(--color-muted);
+  margin-bottom: 6px;
+}
+
+.lock-card input {
+  width: 100%;
+  padding: 11px 13px;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 14px;
+}
+
+.lock-card button {
+  width: 100%;
+  margin-top: 12px;
+  padding: 11px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lock-card small {
+  display: block;
+  margin-top: 12px;
+  font-size: 10px;
+  color: var(--color-muted);
+}
+
+#lockMessage {
+  min-height: 1em;
+  color: var(--color-danger);
+  font-size: 11px;
+  margin: 10px 0 0;
+}
+
 /* A search hit opens at the sentence that matched. */
 mark.search-flash {
   background: color-mix(in srgb, var(--color-warn) 30%, transparent);

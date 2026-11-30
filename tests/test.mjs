@@ -24,9 +24,10 @@ const APP = path.join(ROOT, 'docs', 'play');
 let passed = 0;
 const failures = [];
 
-function test(name, fn) {
+// Awaits the body, so a test can exercise the async crypto path.
+async function test(name, fn) {
   try {
-    fn();
+    await fn();
     passed += 1;
     process.stdout.write(`  ok   ${name}\n`);
   } catch (error) {
@@ -123,7 +124,7 @@ test('service-worker precache matches the files on disk', () => {
   assert(missing.length === 0, `precached but absent: ${missing.join(', ')}`);
   // and the reverse: a JS/CSS file on disk that is never cached is invisible offline
   const onDisk = ['js/app.js', 'js/microgpt.js', 'js/pwa.js', 'js/search-index.js', 'js/ics.js',
-    'js/markdown.js', 'js/undo.js', 'js/action-parse.js', 'js/vault.js', 'js/search-store.js', 'js/format.js', 'js/icons.js',
+    'js/markdown.js', 'js/undo.js', 'js/action-parse.js', 'js/vault.js', 'js/search-store.js', 'js/format.js', 'js/icons.js', 'js/crypto.js',
     'js/theme-art.js', 'js/theme-experiences.js', 'css/tailwind.css', 'css/polish.css', 'css/print.css'];
   const uncached = onDisk.filter(file => !assets.includes(file));
   assert(uncached.length === 0, `not precached: ${uncached.join(', ')}`);
@@ -239,6 +240,7 @@ const Vault = await loadModule('vault.js', 'TaskMeetVault');
 await loadModule('search-index.js', 'TaskMeetSearch');
 const SearchStore = await loadModule('search-store.js', 'TaskMeetSearchStore');
 const Format = await loadModule('format.js', 'TaskMeetFormat');
+const Crypto = await loadModule('crypto.js', 'TaskMeetCrypto');
 
 const vault = {
   decisions: [
@@ -979,6 +981,47 @@ test('every iOS launch image exists at the size its media query declares', () =>
     const declared = href.match(/(\d+)x(\d+)\.png$/);
     assertEqual(`${size.width}x${size.height}`, `${declared[1]}x${declared[2]}`, `${href} is not the size it claims`);
   });
+});
+
+/* ---- optional vault encryption ---- */
+test('an encrypted vault round-trips and rejects everything else', async () => {
+  const plain = JSON.stringify({ decisions: [['DR-1', 'a', 'Accepted', 'd', 's', 'b', {}]] });
+  const envelope = await Crypto.encrypt(plain, 'correct horse battery');
+  assert(Crypto.isEnvelope(envelope), 'the envelope was not recognised');
+  assertEqual(await Crypto.decrypt(envelope, 'correct horse battery'), plain, 'round trip');
+  const wrong = await Crypto.decrypt(envelope, 'wrong passphrase').then(() => null, error => error.name);
+  assertEqual(wrong, 'WrongPassphrase', 'a wrong passphrase was not rejected');
+});
+
+test('a short passphrase is refused before anything is written', async () => {
+  const error = await Crypto.encrypt('x', 'short').then(() => null, problem => problem.message);
+  assert(/eight characters/i.test(error || ''), `unexpected: ${error}`);
+});
+
+test('a tampered ciphertext does not open', async () => {
+  const envelope = await Crypto.encrypt('{"a":1}', 'correct horse battery');
+  const parsed = JSON.parse(envelope);
+  parsed.ciphertext = `${parsed.ciphertext.slice(0, -4)}AAAA`;
+  const result = await Crypto.decrypt(JSON.stringify(parsed), 'correct horse battery').then(() => null, error => error.name);
+  assertEqual(result, 'WrongPassphrase', 'a tampered envelope opened');
+});
+
+test('the envelope is recognisable and a plain vault is not', async () => {
+  const envelope = await Crypto.encrypt('{}', 'correct horse battery');
+  assert(Crypto.isEnvelope(envelope), 'envelope not recognised');
+  assert(!Crypto.isEnvelope('{"decisions":[]}'), 'a plain vault was called encrypted');
+  assert(!Crypto.isEnvelope('not json'), 'junk was called encrypted');
+  assert(!Crypto.isEnvelope(null), 'null was called encrypted');
+});
+
+test('the lock screen and its controls exist in the shell', () => {
+  const shell = read('index.html');
+  ['id="lockScreen"', 'id="lockPassphrase"', 'id="unlockVault"'].forEach(marker => {
+    assert(shell.includes(marker), `${marker} is missing from the shell`);
+  });
+  const app = fs.readFileSync(path.join(APP, 'js', 'app.js'), 'utf8');
+  assert(/encryptVault/.test(app) && /decryptVault/.test(app), 'the settings controls are missing');
+  assert(/if \(vaultLocked\) \{/.test(app), 'save() does not refuse to write over a locked vault');
 });
 
 /* ------------------------------------------------------------------ */

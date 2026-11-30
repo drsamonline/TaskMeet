@@ -25,33 +25,46 @@
   <link rel="apple-touch-startup-image" href="icons/splash-1179x2556.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
   <link rel="apple-touch-startup-image" href="icons/splash-1290x2796.png" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
   <link rel="apple-touch-startup-image" href="icons/splash-1536x2048.png" media="(device-width: 768px) and (device-height: 1024px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="stylesheet" href="css/fonts.css?v=16">
-  <link rel="stylesheet" href="css/tailwind.css?v=16">
-  <link rel="stylesheet" href="css/theme.css?v=16">
-  <link rel="stylesheet" href="css/styles.css?v=16">
-  <link rel="stylesheet" href="css/theme-art.css?v=16">
-  <link rel="stylesheet" href="css/theme-world.css?v=16">
-  <link rel="stylesheet" href="css/theme-experiences.css?v=16">
-  <link rel="stylesheet" href="css/polish.css?v=16">
-  <link rel="stylesheet" href="css/responsive.css?v=16">
-  <link rel="stylesheet" href="css/print.css?v=16" media="print">
-  <script defer src="js/theme-art.js?v=16"></script>
-  <script defer src="js/theme-experiences.js?v=16"></script>
-  <script defer src="js/search-index.js?v=16"></script>
-  <script defer src="js/search-store.js?v=16"></script>
-  <script defer src="js/markdown.js?v=16"></script>
-  <script defer src="js/action-parse.js?v=16"></script>
-  <script defer src="js/vault.js?v=16"></script>
-  <script defer src="js/format.js?v=16"></script>
-  <script defer src="js/icons.js?v=16"></script>
-  <script defer src="js/undo.js?v=16"></script>
-  <script defer src="js/ics.js?v=16"></script>
-  <script defer src="js/pwa.js?v=16"></script>
-  <script defer src="js/microgpt.js?v=16"></script>
-  <script defer src="js/app.js?v=16"></script>
+  <link rel="stylesheet" href="css/fonts.css?v=17">
+  <link rel="stylesheet" href="css/tailwind.css?v=17">
+  <link rel="stylesheet" href="css/theme.css?v=17">
+  <link rel="stylesheet" href="css/styles.css?v=17">
+  <link rel="stylesheet" href="css/theme-art.css?v=17">
+  <link rel="stylesheet" href="css/theme-world.css?v=17">
+  <link rel="stylesheet" href="css/theme-experiences.css?v=17">
+  <link rel="stylesheet" href="css/polish.css?v=17">
+  <link rel="stylesheet" href="css/responsive.css?v=17">
+  <link rel="stylesheet" href="css/print.css?v=17" media="print">
+  <script defer src="js/theme-art.js?v=17"></script>
+  <script defer src="js/theme-experiences.js?v=17"></script>
+  <script defer src="js/search-index.js?v=17"></script>
+  <script defer src="js/search-store.js?v=17"></script>
+  <script defer src="js/markdown.js?v=17"></script>
+  <script defer src="js/action-parse.js?v=17"></script>
+  <script defer src="js/vault.js?v=17"></script>
+  <script defer src="js/crypto.js?v=17"></script>
+  <script defer src="js/format.js?v=17"></script>
+  <script defer src="js/icons.js?v=17"></script>
+  <script defer src="js/undo.js?v=17"></script>
+  <script defer src="js/ics.js?v=17"></script>
+  <script defer src="js/pwa.js?v=17"></script>
+  <script defer src="js/microgpt.js?v=17"></script>
+  <script defer src="js/app.js?v=17"></script>
 </head>
 
 <body class="min-h-screen antialiased">
+  <div id="lockScreen" hidden>
+    <div class="lock-card" role="dialog" aria-modal="true" aria-labelledby="lockTitle">
+      <div class="lock-mark" aria-hidden="true"></div>
+      <h1 id="lockTitle">This vault is encrypted</h1>
+      <p>Enter the passphrase to open it. It is not stored anywhere — if it is lost, the vault cannot be recovered.</p>
+      <label for="lockPassphrase">Passphrase</label>
+      <input id="lockPassphrase" type="password" autocomplete="current-password" spellcheck="false">
+      <button id="unlockVault" type="button">Unlock</button>
+      <p id="lockMessage" role="status" aria-live="polite"></p>
+      <small>Nothing is sent anywhere. The key is derived in this browser.</small>
+    </div>
+  </div>
   <a href="#main" class="skip-link">Skip to content</a>
   <div class="min-h-screen flex">
     <aside class="hidden lg:flex w-[248px] flex-col fixed inset-y-0 left-0 bg-[var(--color-accent)] border-r border-[var(--color-line)] px-4 py-5 z-20">
@@ -217,7 +230,7 @@
         <section id="alternateView" class="hidden fade-in"></section>
       </div>
       <nav class="mobile-dock lg:hidden" aria-label="Quick navigation"><button class="sidebar-link active" data-view="Today" aria-label="Today"><span data-icon="today"></span><small>Today</small></button><button class="sidebar-link" data-view="Decisions" aria-label="Decision ledger"><span data-icon="ledger"></span><small>Ledger</small></button><button class="sidebar-link" data-view="Inbox" aria-label="Inbox"><span data-icon="inbox"></span><small>Inbox</small></button><button class="sidebar-link" data-view="Story" aria-label="Story"><span data-icon="story"></span><small>Story</small></button><button class="sidebar-link" data-view="Search" aria-label="Search"><span data-icon="search"></span><small>Search</small></button><button class="sidebar-link" data-view="Settings" aria-label="Settings"><span data-icon="settings"></span><small>Settings</small></button></nav>
-      <footer class="max-w-[1260px] mx-auto px-5 sm:px-8 pb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[10px]"><span>TaskMeet · Your notes stay yours.</span><span>Created by <a href="https://drsamonline.github.io" target="_blank" rel="noopener noreferrer" class="underline">Dr. Sohil Momin</a></span><span class="hidden sm:block">Offline by default · Exports as text, JSON and calendar · <span id="buildStamp" class="font-mono">v1.14.0</span></span></footer>
+      <footer class="max-w-[1260px] mx-auto px-5 sm:px-8 pb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-[10px]"><span>TaskMeet · Your notes stay yours.</span><span>Created by <a href="https://drsamonline.github.io" target="_blank" rel="noopener noreferrer" class="underline">Dr. Sohil Momin</a></span><span class="hidden sm:block">Offline by default · Exports as text, JSON and calendar · <span id="buildStamp" class="font-mono">v1.15.0</span></span></footer>
     </main>
   </div>
   <div id="modal" class="hidden fixed inset-0 z-50 modal-backdrop items-center justify-center p-4">

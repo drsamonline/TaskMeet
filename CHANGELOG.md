@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.15.0 — 30 November 2026
+
+Fifteenth batch, on your decisions: encryption in, but optional; terms written for
+the PolyForm licence; Hindi out.
+
+### Added
+
+- **Optional vault encryption.** Settings → *Encrypt this vault* takes a passphrase
+  (eight characters minimum), derives a key with PBKDF2-SHA-256 at 310,000 iterations
+  and stores the vault as AES-GCM ciphertext. The passphrase is never stored: the app
+  says so before it turns on, and again on the lock screen. A reload shows a lock
+  screen; a wrong passphrase is refused; *Remove encryption* writes it back as plain
+  text. An untouched tab cannot write over a locked vault.
+- **`TERMS.md`**: what the PolyForm Noncommercial licence allows, what it does not,
+  and what you are responsible for — the vault living only in the browser, the
+  backup, the passphrase, and the absence of any warranty.
+
+### Changed
+
+- Hindi / Devanagari UI: **out**, by your decision. The backlog row is cancelled.
+
+### Verified
+
+- `node tests/test.mjs` — 103 checks, including five for the crypto path (round trip,
+  wrong passphrase, tamper, short passphrase, envelope detection).
+- `node scripts/smoke.mjs` — 75 checks.
+- `node scripts/smoke-extra.mjs` — 6 checks, including encryption end to end: stored
+  as ciphertext, locked on reload, refused a wrong passphrase, opened with the right one.
+
 ## 1.14.0 — 29 November 2026
 
 Fourteenth batch: the interface stopped depending on the reader's font.

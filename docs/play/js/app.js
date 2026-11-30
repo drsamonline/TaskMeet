@@ -9,13 +9,64 @@
   // read on first load and still written, so a tab running the previous build (or a
   // bookmark of it) never loses the vault.
   const STORAGE_KEY = 'taskmeet-vault-v1';
+  const STAGING_KEY = 'taskmeet-vault-staging';
   const LEGACY_STORAGE_KEY = 'daydoc-preview-v2';
   let toastTimer;
   let reminderTimer;
   let previousFocus = null;
   let searchIndex = null;
   let dragTaskId = null;
+  // Encryption state: the passphrase-derived key lives in memory for this tab only.
+  let vaultKey = null;          // the passphrase, held in memory while unlocked
+  let vaultLocked = false;      // true until an encrypted vault is opened
   let undo = null;
+  // The lock screen is the only thing on the page while an encrypted vault is closed.
+  function showLockScreen() {
+    vaultLocked = true;
+    document.body.classList.add('vault-locked');
+    const panel = $('#lockScreen');
+    if (panel) panel.hidden = false;
+    const field = $('#lockPassphrase');
+    field?.focus();
+    $('#unlockVault')?.addEventListener('click', async () => {
+      const passphrase = $('#lockPassphrase').value;
+      const message = $('#lockMessage');
+      if (!passphrase) {
+        if (message) message.textContent = 'Enter the passphrase.';
+        return;
+      }
+      const button = $('#unlockVault');
+      if (button) { button.disabled = true; button.textContent = 'Opening…'; }
+      try {
+        const plaintext = await window.TaskMeetCrypto.decrypt(encryptedText, passphrase);
+        const unsealed = window.TaskMeetVault.unseal(plaintext);
+        if (!unsealed.vault) throw new Error('The vault opened but could not be read.');
+        vaultKey = passphrase;
+        vaultLocked = false;
+        state = { ...initialState, ...unsealed.vault };
+        document.body.classList.remove('vault-locked');
+        if (panel) panel.hidden = true;
+        lastSavedPayload = null;
+        save();
+        applyPersonalization();
+        paintIcons();
+        renderStats();
+        renderDecisionList();
+        renderWaitingBoard();
+        renderTasks();
+        renderRadar();
+        renderNotificationBadge();
+        notify('Vault unlocked for this tab.');
+      } catch (error) {
+        if (message) message.textContent = error.name === 'WrongPassphrase' ? 'That passphrase does not open this vault.' : (error.message || 'Could not open the vault.');
+        if (button) { button.disabled = false; button.textContent = 'Unlock'; }
+      }
+    });
+    $('#lockPassphrase')?.addEventListener('keydown', event => {
+      if (event.key === 'Enter') $('#unlockVault')?.click();
+    });
+  }
+
   let storageErrorShown = false;
   // What this tab last wrote, to tell ours from theirs. Seeded from the loaded state so
   // an untouched tab counts as clean rather than as having unsaved changes.
@@ -50,6 +101,14 @@
   const vaultRead = window.TaskMeetVault
     ? window.TaskMeetVault.read(localStorage, STORAGE_KEY, LEGACY_STORAGE_KEY)
     : { raw: {}, fromLegacy: false };
+  // An encrypted payload is detected before the vault is parsed: there is nothing to
+  // read until the passphrase is given.
+  let encryptedText = null;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (window.TaskMeetCrypto?.isEnvelope(raw)) encryptedText = raw;
+  } catch (_) { /* An unreadable store is handled by the vault reader. */ }
+
   let state;
   let migration = { changed: false, from: null, to: null, ahead: false };
   let vaultDamage = '';
@@ -134,7 +193,28 @@
     renderWaitingBoard();
     try {
       state.schemaVersion = window.TaskMeetVault?.SCHEMA || 2;
-      const payload = window.TaskMeetVault?.seal ? window.TaskMeetVault.seal(state) : JSON.stringify(state);
+      if (vaultLocked) {
+        // Nothing may write over an encrypted vault this tab has not opened.
+        return;
+      }
+      const sealed = window.TaskMeetVault?.seal ? window.TaskMeetVault.seal(state) : JSON.stringify(state);
+      if (vaultKey && window.TaskMeetCrypto) {
+        // Encryption is asynchronous and save() is called from everywhere, so the
+        // newest plaintext waits in a staging key for the few milliseconds the
+        // ciphertext takes, then the staging copy is removed. If the tab dies inside
+        // that window the staging copy is still there and the next boot offers it back.
+        localStorage.setItem(STAGING_KEY, sealed);
+        localStorage.removeItem(LEGACY_STORAGE_KEY);
+        window.TaskMeetCrypto.encrypt(sealed, vaultKey).then(payload => {
+          localStorage.setItem(STORAGE_KEY, payload);
+          localStorage.removeItem(STAGING_KEY);
+          lastSavedPayload = payload;
+        }).catch(() => {
+          notify('Could not encrypt this change. The plaintext copy is in taskmeet-vault-staging.');
+        });
+        return;
+      }
+      const payload = sealed;
       localStorage.setItem(STORAGE_KEY, payload);
       localStorage.setItem(LEGACY_STORAGE_KEY, payload);
       lastSavedPayload = payload;
@@ -1458,6 +1538,67 @@
     notify(`${decisions.length} decisions exported as CSV.`);
   }
 
+  // Turning encryption on: confirm the consequence, take a passphrase twice, then
+  // rewrite the vault as an envelope.
+  function enableEncryption() {
+    openModal('Encrypt this vault', `<p class="mt-0 text-[11px] leading-relaxed on-accent-soft">The vault will be stored encrypted with a passphrase you choose. <strong>The passphrase is not stored anywhere.</strong> If you lose it, the vault cannot be recovered — export a backup first if that risk is not acceptable.</p><label class="mt-3 block text-[10px] font-semibold on-accent-soft">Passphrase (at least 8 characters)</label><input id="encPass" type="password" autocomplete="new-password" class="mt-1 w-full rounded-lg border border-[var(--color-line)] px-3 py-2 text-[12px]"><label class="mt-3 block text-[10px] font-semibold on-accent-soft">Again</label><input id="encPass2" type="password" autocomplete="new-password" class="mt-1 w-full rounded-lg border border-[var(--color-line)] px-3 py-2 text-[12px]"><p id="encMessage" role="status" aria-live="polite" class="mt-2 mb-0 text-[11px] text-[var(--color-danger)]"></p><div class="mt-4 flex justify-end gap-2"><button id="encCancel" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Cancel</button><button id="encGo" type="button" class="rounded-lg bg-[var(--color-primary)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary-contrast)]">Encrypt</button></div>`);
+    $('#encCancel').onclick = closeModal;
+    $('#encGo').onclick = async () => {
+      const first = $('#encPass').value;
+      const second = $('#encPass2').value;
+      const message = $('#encMessage');
+      if (first.length < 8) { message.textContent = 'Use at least eight characters.'; return; }
+      if (first !== second) { message.textContent = 'The two passphrases differ.'; return; }
+      const button = $('#encGo');
+      button.disabled = true;
+      button.textContent = 'Encrypting…';
+      try {
+        const sealed = window.TaskMeetVault.seal(state);
+        const payload = await window.TaskMeetCrypto.encrypt(sealed, first);
+        vaultKey = first;
+        localStorage.setItem(STORAGE_KEY, payload);
+        localStorage.removeItem(LEGACY_STORAGE_KEY);
+        localStorage.removeItem(STAGING_KEY);
+        lastSavedPayload = payload;
+        closeModal();
+        renderVaultSecurity();
+        notify('Vault encrypted. Keep the passphrase somewhere safe — there is no recovery.');
+      } catch (error) {
+        message.textContent = error.message || 'Could not encrypt the vault.';
+        button.disabled = false;
+        button.textContent = 'Encrypt';
+      }
+    };
+  }
+
+  async function disableEncryption() {
+    if (!vaultKey) return;
+    openModal('Remove encryption', `<p class="mt-0 text-[11px] leading-relaxed on-accent-soft">The vault will be stored as plain text in this browser again, readable by anything that can read this profile. The passphrase is not needed to do this.</p><div class="mt-4 flex justify-end gap-2"><button id="decCancel" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Cancel</button><button id="decGo" type="button" class="rounded-lg bg-[var(--color-primary)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary-contrast)]">Remove encryption</button></div>`);
+    $('#decCancel').onclick = closeModal;
+    $('#decGo').onclick = () => {
+      vaultKey = null;
+      save();
+      closeModal();
+      renderVaultSecurity();
+      notify('Encryption removed. The vault is stored as plain text again.');
+    };
+  }
+
+  function renderVaultSecurity() {
+    const label = $('#encryptionState');
+    if (label) {
+      const encrypted = Boolean(vaultKey) || Boolean(encryptedText && vaultLocked === false);
+      label.textContent = vaultKey
+        ? 'Encrypted with a passphrase. It is asked for once per tab.'
+        : 'Not encrypted. The vault is readable by anything that can read this browser profile.';
+      const on = $('#encryptVault');
+      const off = $('#decryptVault');
+      if (on) on.hidden = Boolean(vaultKey);
+      if (off) off.hidden = !vaultKey;
+      label.dataset.encrypted = vaultKey ? 'yes' : 'no';
+    }
+  }
+
   function importCalendar(file) {
     const reader = new FileReader();
     reader.onload = () => {
@@ -1521,13 +1662,16 @@
   function bindVaultBackup() {
     const section = document.createElement('section');
     section.className = 'rounded-2xl bg-white border border-[var(--color-line)] p-5 lg:col-span-2';
-    section.innerHTML = '<h2 class="m-0 font-heading text-[15px] font-bold">Vault backup</h2><p class="mt-1 text-[10px] on-accent-soft">Export or restore your notes, decisions, tasks, and preferences. Attachments are stored separately in this browser and are not included.</p><div class="mt-3 flex flex-wrap gap-2"><button id="exportVault" type="button" class="rounded-lg bg-[var(--color-primary)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary-contrast)]">Download backup</button><button id="importVault" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Restore backup</button><label class="flex items-center gap-2 rounded-lg border border-[var(--color-line)] px-3 py-2 text-[10px] font-semibold on-accent-soft"><input id="backupIncludeFiles" type="checkbox" class="accent-[var(--color-primary)]">Include attachment files (.zip)</label><input id="vaultBackupFile" type="file" accept="application/json,.json,application/zip,.zip" class="sr-only" aria-label="Choose a TaskMeet backup"></div><div class="mt-4 border-t border-[var(--color-line)] pt-4"><h3 class="m-0 text-[12px] font-semibold">Markdown</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">One .md file per decision and per note, plus a tasks and reminders index, with the structured fields in front matter. A ZIP, built on this device.</p><div class="flex flex-wrap gap-2"><button id="exportMarkdown" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export Markdown (.zip)</button><button id="exportCsv" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export ledger (.csv)</button><button id="printView" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Print this view</button></div></div><div class="mt-4 border-t border-[var(--color-line)] pt-4"><h3 class="m-0 text-[12px] font-semibold">Calendar</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">Open reminders and decision review dates as an .ics file. Import it into Google Calendar, Apple Calendar, or Outlook — the file is built on this device.</p><div class="flex flex-wrap gap-2"><button id="exportCalendar" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export calendar (.ics)</button><button id="importCalendar" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Import calendar (.ics)</button><input id="calendarFile" type="file" accept="text/calendar,.ics" class="sr-only" aria-label="Choose a calendar file to import"><button id="installApp" type="button" hidden class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Install as an app</button></div><p id="offlineStatus" class="mt-2 mb-0 text-[10px] on-accent-soft"></p><p id="storageUsage" class="mt-1 mb-0 text-[10px] on-accent-soft"></p></div>';
+    section.innerHTML = '<h2 class="m-0 font-heading text-[15px] font-bold">Vault backup</h2><p class="mt-1 text-[10px] on-accent-soft">Export or restore your notes, decisions, tasks, and preferences. Attachments are stored separately in this browser and are not included.</p><div class="mt-3 flex flex-wrap gap-2"><button id="exportVault" type="button" class="rounded-lg bg-[var(--color-primary)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary-contrast)]">Download backup</button><button id="importVault" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Restore backup</button><label class="flex items-center gap-2 rounded-lg border border-[var(--color-line)] px-3 py-2 text-[10px] font-semibold on-accent-soft"><input id="backupIncludeFiles" type="checkbox" class="accent-[var(--color-primary)]">Include attachment files (.zip)</label><input id="vaultBackupFile" type="file" accept="application/json,.json,application/zip,.zip" class="sr-only" aria-label="Choose a TaskMeet backup"></div><div class="mt-4 border-t border-[var(--color-line)] pt-4"><h3 class="m-0 text-[12px] font-semibold">Markdown</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">One .md file per decision and per note, plus a tasks and reminders index, with the structured fields in front matter. A ZIP, built on this device.</p><div class="flex flex-wrap gap-2"><button id="exportMarkdown" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export Markdown (.zip)</button><button id="exportCsv" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export ledger (.csv)</button><button id="printView" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Print this view</button></div></div><div class="mt-4 border-t border-[var(--color-line)] pt-4"><h3 class="m-0 text-[12px] font-semibold">Encryption</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">Optional. Encrypts the vault in this browser with a passphrase it never stores. Losing the passphrase loses the vault.</p><p id="encryptionState" class="mt-0 mb-2 text-[10px] on-accent-soft"></p><div class="flex flex-wrap gap-2"><button id="encryptVault" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Encrypt this vault</button><button id="decryptVault" type="button" hidden class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-danger)]">Remove encryption</button></div><div class="mt-4 border-t border-[var(--color-line)] pt-4"><h3 class="m-0 text-[12px] font-semibold">Calendar</h3><p class="mt-1 mb-2 text-[10px] on-accent-soft">Open reminders and decision review dates as an .ics file. Import it into Google Calendar, Apple Calendar, or Outlook — the file is built on this device.</p><div class="flex flex-wrap gap-2"><button id="exportCalendar" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Export calendar (.ics)</button><button id="importCalendar" type="button" class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Import calendar (.ics)</button><input id="calendarFile" type="file" accept="text/calendar,.ics" class="sr-only" aria-label="Choose a calendar file to import"><button id="installApp" type="button" hidden class="rounded-lg border border-[var(--color-line)] px-3 py-2 text-[11px] font-semibold text-[var(--color-primary)]">Install as an app</button></div><p id="offlineStatus" class="mt-2 mb-0 text-[10px] on-accent-soft"></p><p id="storageUsage" class="mt-1 mb-0 text-[10px] on-accent-soft"></p></div>';
     const settingsGrid = $('#alternateView .max-w-\\[820px\\]');
     if (!settingsGrid || $('#exportVault')) return;
     settingsGrid.append(section);
     $('#exportVault').onclick = downloadVaultBackup;
     $('#importVault').onclick = () => $('#vaultBackupFile').click();
     $('#exportCalendar').onclick = exportCalendar;
+    $('#encryptVault').onclick = enableEncryption;
+    $('#decryptVault').onclick = disableEncryption;
+    renderVaultSecurity();
     $('#importCalendar').onclick = () => $('#calendarFile').click();
     $('#calendarFile').onchange = event => {
       const file = event.target.files?.[0];
@@ -2460,6 +2604,7 @@
     const greeting = hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
     greetingTitle.dataset.greeting = greeting;
   }
+  if (encryptedText) showLockScreen();
   applyPersonalization();
   paintIcons();
   renderStats();

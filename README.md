@@ -20,11 +20,11 @@ A private workspace where a meeting note becomes a numbered decision, and every 
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-1.14.0-176b55">
+  <img alt="version" src="https://img.shields.io/badge/version-1.15.0-176b55">
   <img alt="no dependencies at runtime" src="https://img.shields.io/badge/runtime%20deps-0-176b55">
   <img alt="accessibility" src="https://img.shields.io/badge/axe-WCAG%20AA%20clean-176b55">
   <img alt="network calls" src="https://img.shields.io/badge/network%20calls-0-176b55">
-  <img alt="tests" src="https://img.shields.io/badge/tests-178%20passing-176b55">
+  <img alt="tests" src="https://img.shields.io/badge/tests-184%20passing-176b55">
   <img alt="licence" src="https://img.shields.io/badge/licence-PolyForm%20Noncommercial%201.0.0-176b55">
 </p>
 
@@ -68,6 +68,7 @@ Captured by `npm run screenshots` from a seeded vault, so the images match the c
 | [docs/ENHANCEMENTS.md](docs/ENHANCEMENTS.md) | The full backlog with effort, risk and priority |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Modules, the state shape, every storage key, and the ten invariants |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | The four checks a pull request must pass, and what gets turned down |
+| [TERMS.md](TERMS.md) | What the PolyForm non-commercial licence allows, and what you are responsible for |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in each release, and why |
 
 ## Privacy, precisely
@@ -110,10 +111,10 @@ npm run build:css      # regenerate docs/play/css/tailwind.css after changing cl
 ## Test
 
 ```bash
-npm test                   # 98 checks, no dependencies: assets, search, calendar, markdown, undo, vault, threat model
+npm test                   # 103 checks, no dependencies: assets, search, calendar, markdown, undo, vault, threat model
 npm run test:coverage      # the same, with a 90% line / 85% function / 70% branch floor
 npm run smoke              # 75 checks in a real browser (needs Chrome + puppeteer-core)
-npm run smoke:extra        # 5 slower browser checks: offline, two tabs, the board, the checklist
+npm run smoke:extra        # 6 slower browser checks: offline, two tabs, the board, the checklist
 npm run lighthouse         # accessibility, best practices and SEO against floors
 npm run screenshots        # docs/screens/*.png + docs/screens/manifest.json
 npm run screenshots:check  # exit 1 if a view's structure changed

@@ -128,6 +128,45 @@ try {
   await first.close();
   await second.close();
 
+  // ---- optional encryption, end to end
+  const enc = await browser.newPage();
+  await enc.setViewport({ width: 1280, height: 900 });
+  await enc.goto(base, { waitUntil: 'load' });
+  await new Promise(resolve => setTimeout(resolve, 600));
+  await enc.evaluate(() => document.querySelector('#skipWelcome')?.click());
+  const beforeCount = await enc.evaluate(() => document.querySelector('#statDecisions')?.textContent || '');
+  await enc.evaluate(() => document.querySelector('.sidebar-link[data-view="Settings"]')?.click());
+  await new Promise(resolve => setTimeout(resolve, 400));
+  await enc.evaluate(() => document.querySelector('#encryptVault')?.click());
+  await new Promise(resolve => setTimeout(resolve, 300));
+  await enc.evaluate(() => {
+    document.querySelector('#encPass').value = 'correct horse battery';
+    document.querySelector('#encPass2').value = 'correct horse battery';
+    document.querySelector('#encGo').click();
+  });
+  await new Promise(resolve => setTimeout(resolve, 1500));
+  const stored = await enc.evaluate(() => window.TaskMeetCrypto.isEnvelope(localStorage.getItem('taskmeet-vault-v1')));
+  await enc.reload({ waitUntil: 'load' });
+  await new Promise(resolve => setTimeout(resolve, 700));
+  const lockShown = await enc.evaluate(() => !document.querySelector('#lockScreen')?.hidden);
+  await enc.evaluate(() => {
+    document.querySelector('#lockPassphrase').value = 'wrong passphrase';
+    document.querySelector('#unlockVault').click();
+  });
+  await new Promise(resolve => setTimeout(resolve, 900));
+  const refused = await enc.evaluate(() => /does not open/i.test(document.querySelector('#lockMessage')?.textContent || ''));
+  await enc.evaluate(() => {
+    document.querySelector('#lockPassphrase').value = 'correct horse battery';
+    document.querySelector('#unlockVault').click();
+  });
+  await new Promise(resolve => setTimeout(resolve, 1500));
+  const opened = await enc.evaluate(() => ({
+    lock: !document.querySelector('#lockScreen')?.hidden,
+    stat: document.querySelector('#statDecisions')?.textContent
+  }));
+  check('an encrypted vault is stored as ciphertext, locks on reload and opens with the passphrase', stored && lockShown && refused && !opened.lock && opened.stat === beforeCount, JSON.stringify({ stored, lockShown, refused, beforeCount, opened }));
+  await enc.close();
+
   // ---- the meeting review checklist
   const review = await browser.newPage();
   await review.setViewport({ width: 1280, height: 900 });

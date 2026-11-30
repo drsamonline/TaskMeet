@@ -4,7 +4,7 @@ The pending page. Every row is a claim with the command that proves it. Run the 
 
 Repo: <https://github.com/drsamonline/TaskMeet> · App: `docs/play/` · Landing: `docs/index.html` · Release: [v1.0.0](https://github.com/drsamonline/TaskMeet/releases/tag/v1.0.0)
 
-_Updated: 29 November 2026 · release 1.14.0 · 93 tracked files_
+_Updated: 29 November 2026 · release 1.15.0 · 95 tracked files_
 
 ## 1. Done
 
@@ -107,6 +107,9 @@ _Updated: 29 November 2026 · release 1.14.0 · 93 tracked files_
 | 95 | Six iOS launch images at the sizes iOS asks for | unit → `every iOS launch image exists at the size its media query declares` |
 | 96 | SVG icon set replaces the Unicode glyphs | `js/icons.js`; screenshots recaptured |
 | 97 | Hero illustration no longer renders blank | `content-visibility: auto` removed; art at idle within 250 ms |
+| 98 | Optional passphrase encryption with a lock screen | `smoke:extra` → `an encrypted vault is stored as ciphertext, locks on reload and opens with the passphrase`; unit → 5 crypto checks |
+| 99 | `TERMS.md` for the PolyForm licence | file in repo, linked from README |
+| 100 | Hindi UI cancelled by decision | `docs/ENHANCEMENTS.md` P4 → cancelled |
 
 ## 2. Left — blocked on a human or a credential
 

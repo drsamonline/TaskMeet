@@ -137,7 +137,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | ID | Enhancement | Why it matters | Effort | Risk | Priority | Status |
 |---|---|---|---|---|---|---|
 | K8 | Replace the inline hex utilities with tokens | 301 hex utilities became tokens in 1.4.0 and the bridge was deleted; text on the accent surface got its own label token | M | Med | P1 | done |
-| L1 | Optional passphrase encryption of the vault (WebCrypto AES-GCM) | Anyone with the browser profile can read notes | L | High | P2 | open |
+| L1 | Optional passphrase encryption (PBKDF2-SHA-256, 310k iterations, AES-GCM) with a lock screen | The vault was readable by anything that could read the browser profile | L | High | P1 | done |
 | L2 | CSP meta tag (`default-src 'self'`) | No defence-in-depth against a missed escape | S | Med | P1 | done |
 | L3 | `Referrer-Policy` via a meta tag; `X-Content-Type-Options` documented as a host header | A meta tag cannot set nosniff, so the page asks for no referrer and the rest is stated plainly | S | Low | P2 | done |
 | L4 | Fuzz the `escapeHTML` paths and snippet renderer | XSS is the main remaining code-level risk | M | Low | P2 | open |
@@ -161,7 +161,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | N1 | `CONTRIBUTING.md`, pull-request template, two issue forms | Standard for a public repo; a code of conduct is still missing | S | Low | P2 | done |
 | N2 | `docs/` landing page link to STATUS and ENHANCEMENTS | The backlog was only reachable from the repo | S | Low | P1 | done |
 | N3 | Screenshot set per view, captured by `npm run screenshots` | The README showed one frame | S | Low | P2 | done |
-| N4 | `TERMS.md` if the app is ever offered commercially | Licence is noncommercial today | S | Low | P3 | open |
+| N4 | `TERMS.md` for the PolyForm noncommercial licence | The licence file was the only statement of terms | S | Low | P3 | done |
 | N5 | Architecture note: how the modules fit (app, lens, search, ics, pwa) | The core file was 1,400 lines with no map; `docs/ARCHITECTURE.md` now carries modules, state, storage and the invariants | M | Low | P2 | done |
 | N6 | CI refuses a version with no CHANGELOG section, or a tag that disagrees with VERSION | A release could ship with no description | S | Low | P2 | done |
 
@@ -183,7 +183,7 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | P1 | Cross-device sync via an encrypted file in the user's own cloud drive | The most-requested missing thing for any local-first app; needs a threat-model decision first | L | High | P3 | open |
 | P2 | Team ledger (shared read-only decision log) | Turns a personal tool into a team one; contradicts "no server" | L | High | P3 | open |
 | P3 | Local LLM extraction (WebGPU) instead of the phrase lens | Better extraction, bigger download, model licensing | L | High | P3 | open |
-| P4 | Hindi / Devanagari UI | Asked and deferred in the first round | M | Med | P3 | open |
+| P4 | Hindi / Devanagari UI | Cancelled by decision on 30 Nov 2026: English only | M | Med | P3 | cancelled |
 
 ## Counts
 
@@ -195,8 +195,8 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | P3 | 24 |
 | **Total** | **98** |
 | Blocked on a human | 3 (I8 screen reader, O1 Pages, O2 repo metadata) |
-| Cancelled | 1 (O3 second host — GitHub Pages only) |
+| Cancelled | 2 (O3 second host — GitHub Pages only; P4 Hindi UI — English only) |
 | Declined with evidence | 1 (J4 theme CSS split — measured at 32 KB gzipped total) |
-| Done | 71 (A0, A1, A2, A3, A4, A7, A8, B3, B5, B6, C1, C2, C3, C5, C6, D1, D2, D3, D4, D6, D7, E1, E2, E3, E4, E5, E6, F1, F3, F4, F5, F6, G1, G2, G3, G4, G5, H2, H3, H4, I1, I2, I3, I4, I5, I6, I7, J1, J2, J5, K2, K6, K8, L2, L3, L5, M1, M2, M3, M4, M5, M6, N1, N2, N3, N5, N6, O5, O6) |
+| Done | 73 (A0, A1, A2, A3, A4, A7, A8, B3, B5, B6, C1, C2, C3, C5, C6, D1, D2, D3, D4, D6, D7, E1, E2, E3, E4, E5, E6, F1, F3, F4, F5, F6, G1, G2, G3, G4, G5, H2, H3, H4, I1, I2, I3, I4, I5, I6, I7, J1, J2, J5, K2, K6, K8, L1, L2, L3, L5, M1, M2, M3, M4, M5, M6, N1, N2, N3, N4, N5, N6, O5, O6) |
 
 Counted from this file, not estimated: every row whose first cell matches `[A-P]<n>`. Re-run the count after editing.
