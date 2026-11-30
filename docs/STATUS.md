@@ -4,7 +4,7 @@ The pending page. Every row is a claim with the command that proves it. Run the 
 
 Repo: <https://github.com/drsamonline/TaskMeet> · App: `docs/play/` · Landing: `docs/index.html` · Release: [v1.0.0](https://github.com/drsamonline/TaskMeet/releases/tag/v1.0.0)
 
-_Updated: 29 November 2026 · release 1.18.0 · 97 tracked files_
+_Updated: 29 November 2026 · release 1.19.0 · 97 tracked files_
 
 ## 1. Done
 
@@ -114,6 +114,7 @@ _Updated: 29 November 2026 · release 1.18.0 · 97 tracked files_
 | 102 | Pages live | `gh api …/pages` → `status: built`, `path: /docs` |
 | 103 | Retired theme CSS removed | 26,465 characters across five stylesheets; axe clean on all six themes after |
 | 104 | Attachment text indexed (text formats) and openable from a hit | unit → 3 extraction checks; browser → a phrase inside an attached .txt returned one hit owned by DR-0018 |
+| 105 | Office documents and simple PDFs read without a new dependency | unit → 5 checks (docx order, xlsx strings, pptx order, PDF stream, broken archive refused); browser → a real .docx answered a phrase from inside it |
 
 ## 2. Left — blocked on a human or a credential
 

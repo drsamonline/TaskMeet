@@ -842,13 +842,28 @@
 
   // Text-like attachments carry their text into the vault so search can reach it.
   async function readAttachmentText(file) {
-    if (!window.TaskMeetExtract?.TEXTUAL(file.name) || !window.TaskMeetExtract.TEXTUAL(file.type || '')) return '';
-    if (file.size > 2 * 1024 * 1024) return ''; // a 2 MB text file is not a note
+    const extract = window.TaskMeetExtract;
+    if (!extract) return '';
+    const name = file.name || '';
     try {
-      return window.TaskMeetExtract.clean(await file.text());
+      // Plain text: read it directly, no parsing involved.
+      if (extract.TEXTUAL(name) || extract.TEXTUAL(file.type || '')) {
+        if (file.size > 2 * 1024 * 1024) return ''; // a 2 MB text file is not a note
+        return extract.clean(await file.text());
+      }
+      // Office files and PDFs: unzip or inflate the part that holds the words. Both use
+      // what the app already ships (JSZip) or the browser itself (DecompressionStream).
+      if (extract.OFFICE_FORMAT(name) || extract.PDF(name)) {
+        if (file.size > 20 * 1024 * 1024) return '';
+        // Office files need JSZip, which is loaded on demand — the shell does not carry
+        // a 97 KB zip reader for people who never attach a document.
+        if (extract.OFFICE_FORMAT(name)) await ensureJSZip();
+        return await extract.fromBuffer(await file.arrayBuffer(), name);
+      }
     } catch (_) {
       return '';
     }
+    return '';
   }
 
   async function storeFiles(files, ownerType, ownerId) {

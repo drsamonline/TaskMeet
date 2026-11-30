@@ -249,6 +249,9 @@ const Format = await loadModule('format.js', 'TaskMeetFormat');
 const Crypto = await loadModule('crypto.js', 'TaskMeetCrypto');
 const Themes = await loadModule('themes.js', 'TaskMeetThemes');
 const Extract = await loadModule('extract.js', 'TaskMeetExtract');
+// The vendored bundle publishes onto window, like the app modules do.
+await import(pathToFileURL(path.join(APP, 'js', 'vendor', 'jszip.min.js')).href);
+const JSZip = globalThis.window.JSZip;
 
 const vault = {
   decisions: [
@@ -1097,6 +1100,64 @@ test('attachment text is searchable and points at its owner', () => {
   assertEqual(hits[0].type, 'attachment', 'the hit was not the attachment');
   assertEqual(hits[0].title, 'supplier-terms.txt', 'the hit lost its filename');
   assertEqual(scoped.search('supplier-terms').length > 0, true, 'the filename is not searchable');
+});
+
+/* ---- Office and PDF text, with no new dependency ---- */
+test('a docx is unzipped and its paragraphs come out in order', async () => {
+  const zip = new JSZip();
+  zip.file('[Content_Types].xml', '<Types/>');
+  zip.file('word/document.xml', '<?xml version="1.0"?><w:document><w:body>'
+    + '<w:p><w:r><w:t>The renewal clause moves to a rolling thirty day notice period.</w:t></w:r></w:p>'
+    + '<w:p><w:r><w:t>Supplier: Ashcroft Ltd.</w:t></w:r></w:p>'
+    + '</w:body></w:document>');
+  const buffer = await zip.generateAsync({ type: 'nodebuffer' });
+  const text = await Extract.fromBuffer(buffer, 'supplier-terms.docx');
+  assert(/rolling thirty day notice/.test(text), `the clause was not extracted: ${text.slice(0, 80)}`);
+  assert(/Ashcroft Ltd/.test(text), 'the second paragraph was lost');
+  assert(text.indexOf('renewal') < text.indexOf('Ashcroft'), 'paragraph order was not kept');
+  assert(!/<w:p>/.test(text), 'tags survived extraction');
+});
+
+test('an xlsx shared string table comes out, and a pptx keeps slide order', async () => {
+  const sheet = new JSZip();
+  sheet.file('xl/sharedStrings.xml', '<sst><si><t>Invoice 4471</t></si><si><t>Ashcroft Ltd</t></si></sst>');
+  const sheetText = await Extract.fromBuffer(await sheet.generateAsync({ type: 'nodebuffer' }), 'ledger.xlsx');
+  assert(/Invoice 4471/.test(sheetText) && /Ashcroft Ltd/.test(sheetText), `xlsx: ${sheetText.slice(0, 60)}`);
+
+  const deck = new JSZip();
+  deck.file('ppt/slides/slide1.xml', '<p:sld><a:p><a:r><a:t>Quarterly review</a:t></a:r></a:p></sld>');
+  deck.file('ppt/slides/slide2.xml', '<p:sld><a:p><a:r><a:t>Renewal decision</a:t></a:r></a:p></sld>');
+  const deckText = await Extract.fromBuffer(await deck.generateAsync({ type: 'nodebuffer' }), 'review.pptx');
+  assert(deckText.indexOf('Quarterly review') < deckText.indexOf('Renewal decision'), 'slide order was not kept');
+});
+
+test('a pdf with an uncompressed text stream yields its words', async () => {
+  const content = 'BT /F1 12 Tf 72 712 Td (Rolling thirty day notice period.) Tj ET';
+  const pdf = `%PDF-1.4\n1 0 obj\n<< /Length ${content.length} >>\nstream\n${content}\nendstream\nendobj\n%%EOF`;
+  const text = await Extract.fromBuffer(Buffer.from(pdf, 'latin1'), 'terms.pdf');
+  assert(/Rolling thirty day notice period/.test(text), `pdf: ${JSON.stringify(text)}`);
+});
+
+test('a format with no reader returns nothing instead of guessing', async () => {
+  assertEqual(await Extract.fromBuffer(Buffer.from('not a zip'), 'photo.png'), '', 'png produced text');
+  assertEqual(await Extract.fromBuffer(Buffer.from('broken'), 'broken.docx'), '', 'a broken docx produced text');
+  assertEqual(Extract.OFFICE_FORMAT('notes.txt'), '', 'a txt was treated as office');
+  assertEqual(Extract.OFFICE_FORMAT('a.docx'), 'docx', 'a docx was not recognised');
+  assert(Extract.PDF('a.pdf') && !Extract.PDF('a.png'), 'pdf detection is wrong');
+});
+
+test('attachment text from a document reaches the index', async () => {
+  const zip = new JSZip();
+  zip.file('word/document.xml', '<w:document><w:body><w:p><w:r><w:t>Clause 12: arbitration in Mumbai.</w:t></w:r></w:p></w:body></w:document>');
+  const text = await Extract.fromBuffer(await zip.generateAsync({ type: 'nodebuffer' }), 'contract.docx');
+  const scoped = Search.build({
+    decisions: [['DR-0009', 'Sign the contract', 'Accepted', '2026-04-02', 'legal', '', {}]],
+    inbox: [], tasks: [], reminders: [],
+    storyMedia: [{ id: 'm1', name: 'contract.docx', ownerType: 'decision', ownerId: 'DR-0009', text }]
+  });
+  const hits = scoped.search('arbitration Mumbai');
+  assert(hits.length > 0, 'the document text was not searchable');
+  assertEqual(hits[0].type, 'attachment', 'wrong hit type');
 });
 
 /* ------------------------------------------------------------------ */

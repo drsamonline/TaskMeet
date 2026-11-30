@@ -1,5 +1,38 @@
 # Changelog
 
+## 1.19.0 — 30 November 2026
+
+C7, and still no new dependency: the formats are read with what the app already ships.
+
+### Added
+
+- **`.docx`, `.xlsx` and `.pptx` text is read.** Each is a ZIP of XML, and the app
+  already carries JSZip for its backup archive — unzip the part that holds the words
+  and strip the tags. Word paragraphs, Excel's shared string table, and PowerPoint
+  slides in slide order. JSZip is fetched on demand, so nobody who never attaches a
+  document pays for a 97 KB zip reader.
+- **PDF text, best effort.** A PDF's words sit in Flate-compressed content streams, and
+  the browser can inflate those natively (`DecompressionStream`), so the simple case
+  needs no library either: parse the streams, inflate, pull the `Tj` and `TJ` operands.
+- Both feed the same path as text files: captured at attach time, cleaned, capped at
+  20,000 characters, indexed, and openable from a search hit.
+
+### Still not covered, and recorded as C8
+
+- A **scanned PDF** has no text layer, and a PDF that encodes text as glyph ids needs
+  its font map to turn those back into words. Neither is possible without OCR or a
+  parser library. Such a file is still searchable by its filename, and the app does not
+  pretend otherwise.
+
+### Verified
+
+- `node tests/test.mjs` — 114 checks: a built `.docx` unzipped with paragraphs in order,
+  an `.xlsx` shared-string table, a `.pptx` keeping slide order, a PDF with an
+  uncompressed text stream, and a refusal (not a guess) for a broken archive.
+- In the browser: a real `.docx` attached to a decision, then a phrase from inside it
+  searched — one hit, `contract-terms.docx`, no console errors.
+- `node scripts/smoke.mjs` — 75; `node scripts/smoke-extra.mjs` — 6.
+
 ## 1.18.0 — 30 November 2026
 
 An attachment can now be found by what is inside it — for the formats that need no

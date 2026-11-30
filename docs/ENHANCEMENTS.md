@@ -39,7 +39,8 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | C2 | Fuzzy matching (trigram) for typos | "securty" found nothing; trigram overlap with a stated correction now does | M | Med | P2 | done |
 | C3 | Date and state filters (`after:`, `before:`, `is:open`, `is:done`) | The vault is date-shaped; the query language was not | S | Low | P2 | done |
 | C4 | Search across attachment text — **text formats only** (`.txt`, `.md`, `.csv`, `.json`, `.ics`, `.log`, `.yml`), captured at attach time, capped at 20,000 characters | A contract answered "invoice" only if the file was named well. PDF/DOCX are the remainder, logged as C7 | M | Med | P2 | done |
-| C7 | Read PDF, DOCX, XLSX and PPTX attachments | C4 covers text formats; these need a parser library, which this repository does not ship | L | High | P3 | open |
+| C7 | Read `.docx`, `.xlsx`, `.pptx` and simple PDFs — **no new dependency**: OOXML unzipped with the JSZip already shipped, PDF streams inflated with the browser's `DecompressionStream` | Documents answered search only by filename | L | High | P3 | done |
+| C8 | OCR for scanned PDFs, and font-encoding maps for glyph-id PDFs | C7 covers text-layer documents; a scan has no text and a custom-encoded PDF needs its font map — both need a library or a model | L | High | P3 | open |
 | C5 | Recent searches under the box, one click to run again | Recurring questions were retyped every time | S | Low | P3 | done |
 | C6 | A hit opens at the sentence that matched, inside the entry or on the task row | Opening a hit landed at the top of the entry | S | Low | P2 | done |
 
@@ -198,6 +199,6 @@ Status legend: `open` · `blocked` (needs a human) · `done`.
 | Blocked on a human | 3 (I8 screen reader, O1 Pages, O2 repo metadata) |
 | Cancelled | 2 (O3 second host — GitHub Pages only; P4 Hindi UI — English only) |
 | Declined with evidence | 1 (J4 theme CSS split — measured at 32 KB gzipped total) |
-| Done | 75 (A0, A1, A2, A3, A4, A7, A8, B3, B5, B6, C1, C2, C3, C5, C6, D1, D2, D3, D4, D6, D7, E1, E2, E3, E4, E5, E6, F1, F3, F4, F5, F6, G1, G2, G3, G4, G5, H2, H3, H4, I1, I2, I3, I4, I5, I6, I7, J1, J2, J5, K2, K6, K7, K8, L1, L2, L3, L5, M1, M2, M3, M4, M5, M6, N1, N2, N3, N4, N5, N6, O5, O6, C4) |
+| Done | 76 (A0, A1, A2, A3, A4, A7, A8, B3, B5, B6, C1, C2, C3, C5, C6, D1, D2, D3, D4, D6, D7, E1, E2, E3, E4, E5, E6, F1, F3, F4, F5, F6, G1, G2, G3, G4, G5, H2, H3, H4, I1, I2, I3, I4, I5, I6, I7, J1, J2, J5, K2, K6, K7, K8, L1, L2, L3, L5, M1, M2, M3, M4, M5, M6, N1, N2, N3, N4, N5, N6, O5, O6, C4, C7) |
 
 Counted from this file, not estimated: every row whose first cell matches `[A-P]<n>`. Re-run the count after editing.

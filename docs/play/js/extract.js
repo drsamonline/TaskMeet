@@ -47,5 +47,114 @@
     return flat.length > MAX_CHARS ? `${flat.slice(0, MAX_CHARS)}…` : flat;
   }
 
-  window.TaskMeetExtract = { TEXTUAL, clean, MAX_CHARS, extensions: EXTENSIONS.slice() };
+  // ---- Office Open XML -------------------------------------------------------
+  // A .docx, .xlsx or .pptx is a ZIP of XML, and the app already ships JSZip for its
+  // backup archive. Reading the words out of one needs no new dependency: unzip the
+  // part that holds them and strip the tags.
+  const OFFICE = { docx: 'word/document.xml', xlsx: 'xl/sharedStrings.xml', pptx: null };
+
+  function OFFICE_FORMAT(name) {
+    const extension = extensionOf(name);
+    return Object.prototype.hasOwnProperty.call(OFFICE, extension) ? extension : '';
+  }
+
+  function xmlToText(xml) {
+    return String(xml || '')
+      .replace(/<w:p[ >]/g, '\n<w:p ')
+      .replace(/<a:p>/g, '\n<a:p>')
+      .replace(/<\/si>/g, '\n')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+      .replace(/&quot;/g, '"').replace(/&apos;/g, "'");
+  }
+
+  async function fromOffice(buffer, name) {
+    const format = OFFICE_FORMAT(name);
+    if (!format || !window.JSZip) return '';
+    try {
+      const zip = await window.JSZip.loadAsync(buffer);
+      if (format === 'pptx') {
+        const slides = Object.keys(zip.files)
+          .filter(path => /^ppt\/slides\/slide\d+\.xml$/.test(path))
+          .sort((a, b) => Number(a.match(/(\d+)/)[1]) - Number(b.match(/(\d+)/)[1]));
+        const parts = [];
+        for (const path of slides) parts.push(xmlToText(await zip.file(path).async('string')));
+        return clean(parts.join('\n'));
+      }
+      const part = zip.file(OFFICE[format]);
+      if (!part) return '';
+      return clean(xmlToText(await part.async('string')));
+    } catch (_) {
+      return '';
+    }
+  }
+
+  // ---- PDF, best effort ------------------------------------------------------
+  // A PDF's text sits in content streams that are usually Flate-compressed, and the
+  // browser can inflate those natively (DecompressionStream), so the simple case needs
+  // no library. What this cannot do: map glyph ids back through a font's encoding, or
+  // read a scanned page. Those produce nothing, and the app says so rather than
+  // pretending the file was indexed.
+  function PDF(name) {
+    return extensionOf(name) === 'pdf';
+  }
+
+  async function inflate(bytes) {
+    if (typeof DecompressionStream !== 'function') return '';
+    try {
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
+      return await new Response(stream).text();
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function textFromContentStream(content) {
+    const pieces = [];
+    const pattern = /\(((?:\\.|[^\\()])*)\)\s*Tj|\[((?:[^\[\]]|\\.)*)\]\s*TJ/g;
+    let match;
+    while ((match = pattern.exec(content)) !== null) {
+      if (match[1] !== undefined) {
+        pieces.push(match[1]);
+      } else {
+        const literal = /\(((?:\\.|[^\\()])*)\)/g;
+        let part;
+        while ((part = literal.exec(match[2])) !== null) pieces.push(part[1]);
+        pieces.push(' ');
+      }
+    }
+    return pieces.join('').replace(/\\([nrtbf])/g, ' ').replace(/\\(.)/g, '$1');
+  }
+
+  async function fromPdf(buffer) {
+    const bytes = new Uint8Array(buffer);
+    let raw = '';
+    for (let index = 0; index < bytes.length; index += 1) raw += String.fromCharCode(bytes[index]);
+    const chunks = [];
+    const streamPattern = /stream\r?\n([\s\S]*?)endstream/g;
+    let match;
+    while ((match = streamPattern.exec(raw)) !== null) {
+      const body = match[1];
+      if (/\bBT\b[\s\S]*\bET\b/.test(body)) {
+        chunks.push(textFromContentStream(body));
+        continue;
+      }
+      const start = match.index + match[0].indexOf('stream') + 'stream'.length;
+      const offset = start + (raw[start] === '\r' ? 2 : 1);
+      const inflated = await inflate(bytes.subarray(offset, offset + body.length));
+      if (/\bBT\b[\s\S]*\bET\b/.test(inflated)) chunks.push(textFromContentStream(inflated));
+    }
+    return clean(chunks.join('\n'));
+  }
+
+  async function fromBuffer(buffer, name) {
+    if (OFFICE_FORMAT(name)) return fromOffice(buffer, name);
+    if (PDF(name)) return fromPdf(buffer);
+    return '';
+  }
+
+  window.TaskMeetExtract = {
+    TEXTUAL, clean, MAX_CHARS, extensions: EXTENSIONS.slice(),
+    OFFICE_FORMAT, PDF, fromBuffer, fromOffice, fromPdf, xmlToText, textFromContentStream
+  };
 })();
