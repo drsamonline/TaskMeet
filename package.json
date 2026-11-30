@@ -31,7 +31,7 @@
     "screenshots": "node scripts/screenshots.mjs",
     "screenshots:check": "node scripts/screenshots.mjs --check",
     "lighthouse": "node scripts/lighthouse.mjs",
-    "test:coverage": "c8 --check-coverage --lines 90 --functions 85 --branches 70 --reporter=text node tests/test.mjs",
+    "test:coverage": "c8 --check-coverage --lines 90 --functions 85 --branches 70 --exclude \"docs/play/js/vendor/**\" --reporter=text node tests/test.mjs",
     "smoke:extra": "node scripts/smoke-extra.mjs"
   },
   "devDependencies": {

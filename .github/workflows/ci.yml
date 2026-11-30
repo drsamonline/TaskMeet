@@ -29,7 +29,7 @@ jobs:
       - name: Coverage floor
         run: |
           npm install --no-audit --no-fund c8@10
-          npx c8 --check-coverage --lines 90 --functions 85 --branches 70 --reporter=text node tests/test.mjs
+          npx c8 --check-coverage --lines 90 --functions 85 --branches 70 --exclude "docs/play/js/vendor/**" --reporter=text node tests/test.mjs
 
       - name: VERSION, MANIFEST and package.json agree
         run: |
