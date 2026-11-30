@@ -840,6 +840,17 @@
     return `<div class="mt-3 flex flex-wrap items-center gap-2"><input id="${id}" type="file" multiple accept="image/*,.pdf,.txt,.md,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv" class="sr-only" aria-label="${escapeHTML(label)}"><button type="button" class="choose-attachments rounded-lg border border-[var(--color-line)] bg-white px-3 py-2 text-[10px] font-semibold text-[var(--color-primary)]" data-input="${id}">＋ ${label}</button><span class="attachment-selection text-[9px] on-accent-soft" data-selection="${id}">Up to 8 files · images optimized on this device</span></div>`;
   }
 
+  // Text-like attachments carry their text into the vault so search can reach it.
+  async function readAttachmentText(file) {
+    if (!window.TaskMeetExtract?.TEXTUAL(file.name) || !window.TaskMeetExtract.TEXTUAL(file.type || '')) return '';
+    if (file.size > 2 * 1024 * 1024) return ''; // a 2 MB text file is not a note
+    try {
+      return window.TaskMeetExtract.clean(await file.text());
+    } catch (_) {
+      return '';
+    }
+  }
+
   async function storeFiles(files, ownerType, ownerId) {
     const selected = [...(files || [])];
     if (selected.length > 8) throw new Error('Choose up to 8 files at a time.');
@@ -848,7 +859,12 @@
     // Prepare first, then commit every file in one IndexedDB transaction so a
     // quota or storage error cannot leave half a batch attached to the vault.
     const prepared = [];
-    for (const file of selected) prepared.push(await prepareStoryFile(file));
+    for (const file of selected) {
+      const item = await prepareStoryFile(file);
+      const text = await readAttachmentText(file);
+      if (text) item.meta.text = text;
+      prepared.push(item);
+    }
     await putStoryMediaBatch(prepared.map(item => ({ id: item.id, blob: item.blob, encoding: item.encoding })));
     state.storyMedia.push(...prepared.map(item => ({ ...item.meta, ownerType, ownerId: String(ownerId) })));
     save();
@@ -1341,6 +1357,22 @@
   }
 
   function openSearchHit(type, index, query = '') {
+    if (type === 'attachment') {
+      const item = (state.storyMedia || [])[index];
+      if (!item) return;
+      const ownerIndex = item.ownerType === 'decision'
+        ? state.decisions.findIndex(decision => decision[0] === item.ownerId)
+        : -1;
+      if (ownerIndex >= 0) decisionDetail(ownerIndex, query);
+      else if (item.ownerType === 'note') {
+        const noteIndex = state.inbox.findIndex(note => String(note.id) === String(item.ownerId));
+        if (noteIndex >= 0) noteDetail(noteIndex);
+        else notify(`“${item.name}” is attached to a note that is no longer here.`);
+      } else {
+        notify(`“${item.name}” · ${item.text ? item.text.slice(0, 120) : 'no text captured'}`);
+      }
+      return;
+    }
     if (type === 'decision') decisionDetail(index, query);
     else if (type === 'note') noteDetail(index);
     else if (type === 'reminder') showNotifications();

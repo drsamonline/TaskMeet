@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.18.0 — 30 November 2026
+
+An attachment can now be found by what is inside it — for the formats that need no
+parser.
+
+### Added
+
+- **Text inside attachments is indexed.** When a `.txt`, `.md`, `.csv`, `.json`, `.ics`,
+  `.log`, `.yml` or similar file is attached, its text is read on this device, cleaned,
+  capped at 20,000 characters, stored with the attachment record, and given to the
+  search index as its own result type. A phrase from inside a contract now finds the
+  contract, and opening the hit opens the decision, note or task it belongs to.
+- `js/extract.js` holds the rule for what counts as text and how it is cleaned, so both
+  are tested.
+
+### Not added, deliberately
+
+- **PDF, DOCX, XLSX and PPTX are not read.** That needs a parser library, and this
+  repository loads nothing it did not write. Those attachments stay searchable by
+  filename, and the backlog records the gap as C7 rather than the feature pretending to
+  cover them.
+
+### Verified
+
+- `node tests/test.mjs` — 109 checks, including three for extraction (which formats
+  count as text, how the text is flattened and capped, and that an attachment's text
+  and filename are both searchable and point at their owner).
+- In the browser: a `.txt` attached to DR-0018, then a phrase from inside it searched —
+  one hit, `supplier-terms.txt`, owned by DR-0018, no console errors.
+- `node scripts/smoke.mjs` — 75 checks; `node scripts/smoke-extra.mjs` — 6.
+
 ## 1.17.0 — 30 November 2026
 
 The second half of the theme curation: the rules that served the retired themes are gone.

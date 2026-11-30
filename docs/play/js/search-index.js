@@ -154,6 +154,25 @@
         date: String(reminder.due || '')
       });
     });
+    // Attachment text, when it was captured: a contract or a log answers its own
+    // words instead of only its filename.
+    (state.storyMedia || []).forEach((item, index) => {
+      if (!item || !item.text) return;
+      const owner = String(item.ownerType || 'story');
+      const label = owner === 'decision' ? 'decision' : owner === 'note' ? 'note' : owner === 'task' ? 'follow-up' : 'story';
+      docs.push({
+        type: 'attachment',
+        index,
+        title: String(item.name || 'Attachment'),
+        date: '',
+        fields: {
+          title: String(item.name || ''),
+          body: String(item.text || ''),
+          meta: [label, String(item.ownerId || ''), String(item.mime || '')]
+        }
+      });
+    });
+
     return docs;
   }
 

@@ -124,7 +124,7 @@ test('service-worker precache matches the files on disk', () => {
   assert(missing.length === 0, `precached but absent: ${missing.join(', ')}`);
   // and the reverse: a JS/CSS file on disk that is never cached is invisible offline
   const onDisk = ['js/app.js', 'js/microgpt.js', 'js/pwa.js', 'js/search-index.js', 'js/ics.js',
-    'js/markdown.js', 'js/undo.js', 'js/action-parse.js', 'js/vault.js', 'js/search-store.js', 'js/format.js', 'js/icons.js', 'js/crypto.js', 'js/themes.js',
+    'js/markdown.js', 'js/undo.js', 'js/action-parse.js', 'js/vault.js', 'js/search-store.js', 'js/format.js', 'js/icons.js', 'js/crypto.js', 'js/themes.js', 'js/extract.js',
     'js/theme-art.js', 'js/theme-experiences.js', 'css/tailwind.css', 'css/polish.css', 'css/print.css'];
   const uncached = onDisk.filter(file => !assets.includes(file));
   assert(uncached.length === 0, `not precached: ${uncached.join(', ')}`);
@@ -242,6 +242,7 @@ const SearchStore = await loadModule('search-store.js', 'TaskMeetSearchStore');
 const Format = await loadModule('format.js', 'TaskMeetFormat');
 const Crypto = await loadModule('crypto.js', 'TaskMeetCrypto');
 const Themes = await loadModule('themes.js', 'TaskMeetThemes');
+const Extract = await loadModule('extract.js', 'TaskMeetExtract');
 
 const vault = {
   decisions: [
@@ -1054,6 +1055,42 @@ test('every catalog entry is complete', () => {
     assertEqual(swatches.length, 3, `${id} does not have three swatches`);
     swatches.forEach(colour => assert(/^#[0-9a-f]{6}$/i.test(colour), `${id} has a malformed colour ${colour}`));
   });
+});
+
+/* ---- text inside attachments ---- */
+test('text formats are recognised, binary ones are not', () => {
+  ['notes.txt', 'plan.md', 'rows.csv', 'data.json', 'calendar.ics', 'app.log', 'conf.yml'].forEach(name => {
+    assert(Extract.TEXTUAL(name), `${name} was not recognised as text`);
+  });
+  ['scan.pdf', 'contract.docx', 'sheet.xlsx', 'photo.png', 'deck.pptx'].forEach(name => {
+    assert(!Extract.TEXTUAL(name), `${name} was called text`);
+  });
+  assert(Extract.TEXTUAL('text/plain'), 'a text mime type was not recognised');
+  assert(!Extract.TEXTUAL('application/pdf'), 'a pdf mime type was called text');
+  assert(!Extract.TEXTUAL(''), 'an empty name was called text');
+});
+
+test('extracted text is flattened and capped', () => {
+  assertEqual(Extract.clean('a\r\nb'), 'a\nb', 'CRLF not normalised');
+  assertEqual(Extract.clean('a   b\t\tc'), 'a b c', 'runs of spaces kept');
+  assertEqual(Extract.clean('a\n\n\n\nb'), 'a\n\nb', 'blank lines kept');
+  const long = 'x'.repeat(Extract.MAX_CHARS + 50);
+  const cleaned = Extract.clean(long);
+  assertEqual(cleaned.length, Extract.MAX_CHARS + 1, 'the cap was not applied');
+  assert(cleaned.endsWith('…'), 'the truncation was not marked');
+});
+
+test('attachment text is searchable and points at its owner', () => {
+  const scoped = Search.build({
+    decisions: [['DR-0007', 'Sign the supplier contract', 'Accepted', '2026-03-10', 'procurement', 'agreed terms', {}]],
+    inbox: [], tasks: [], reminders: [],
+    storyMedia: [{ id: 'media-1', name: 'supplier-terms.txt', ownerType: 'decision', ownerId: 'DR-0007', text: 'The renewal clause moves to a rolling thirty day notice period.' }]
+  });
+  const hits = scoped.search('rolling thirty day notice');
+  assert(hits.length > 0, 'the attachment text was not indexed');
+  assertEqual(hits[0].type, 'attachment', 'the hit was not the attachment');
+  assertEqual(hits[0].title, 'supplier-terms.txt', 'the hit lost its filename');
+  assertEqual(scoped.search('supplier-terms').length > 0, true, 'the filename is not searchable');
 });
 
 /* ------------------------------------------------------------------ */
