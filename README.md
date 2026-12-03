@@ -1,3 +1,9 @@
+
+<!-- visual:start -->
+<p align="center">
+  <img src="assets/readme/card.svg" alt="TaskMeet — Notes in. Decisions out. A private workspace where a meeting note becomes a numbered decision, and every decision keeps the follow-ups that hold it up." width="100%">
+</p>
+<!-- visual:end -->
 <!-- shot:start -->
 
 ![TaskMeet — the decision ledger](docs/screenshot.png)
