@@ -94,7 +94,10 @@ Open <https://drsamonline.github.io/TaskMeet/play/> and use your browser's *Inst
 
 The site is `docs/`, and `.github/workflows/pages.yml` deploys it. Two things to know:
 
-- **Pages has to be switched on once, by hand**: Settings → Pages → *Source: GitHub Actions*. The workflow token cannot create the site itself.
+- **Pages is on.** Settings → Pages → *Source: GitHub Actions* was set by hand once; the
+  Pages API now reports `status: built` for https://drsamonline.github.io/TaskMeet/
+  (checked 2026-12-11). The workflow token still cannot *create* a site — it can only deploy
+  to one that exists — so the manual step is a one-time prerequisite, not a recurring one.
 - The workflow runs on a `v*` tag or by hand, not on every push — a publish that cannot succeed should not paint every commit red.
 
 The app is at `/play/` and the landing page at the root. Everything is relative, so it also works from any static host or a folder opened directly.
