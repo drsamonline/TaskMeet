@@ -535,6 +535,29 @@ test('a capture that throws does not break the caller', () => {
   assertEqual(history.undo(), null, 'undo after a failed capture should be a no-op');
 });
 
+test('a stack created with no options is still a working stack', () => {
+  // Every caller in the app passes capture and restore, so the two defaults were
+  // never executed: an undo created bare would have pushed a snapshot and then
+  // thrown on restore, which is exactly the moment a person asks for it back.
+  const bare = Undo.create();
+  assertEqual(bare.snapshot('anything'), 1, 'a bare stack should still accept a snapshot');
+  assertEqual(bare.peek(), 'anything', 'a bare stack should report its label');
+  assertEqual(bare.undo(), 'anything', 'undo should return the label without a restore handler');
+  assertEqual(bare.size(), 0, 'undo should pop the entry');
+  assertEqual(bare.undo(), null, 'an empty stack has nothing to undo');
+  bare.snapshot('gone');
+  bare.clear();
+  assertEqual(bare.size(), 0, 'clear should empty the stack');
+  assertEqual(bare.peek(), null, 'peek on a cleared stack should be null');
+});
+
+test('an unlabelled snapshot is still named, so the toast has something to say', () => {
+  const store = { value: 1 };
+  const history = historyWith(store);
+  history.snapshot();
+  assertEqual(history.peek(), 'Change', 'an empty label should fall back to "Change"');
+});
+
 /* ---- action-line parsing ---- */
 // A fixed "now" so the relative dates are checkable: Tuesday 1 December 2026.
 const NOW = new Date(2026, 11, 1, 9, 0, 0);

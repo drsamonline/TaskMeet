@@ -133,7 +133,7 @@ is yours to create.
 ## Test
 
 ```bash
-npm test                   # 142 checks, no dependencies: assets, search, calendar, markdown, undo, vault, threat model
+npm test                   # 144 checks, no dependencies: assets, search, calendar, markdown, undo, vault, threat model
 npm run test:coverage      # the same, with a 90% line / 85% function / 70% branch floor
 npm run smoke              # 72 checks in a real browser (needs Chrome + puppeteer-core)
 npm run smoke:extra        # 9 slower browser checks: offline, two tabs, the board, the checklist
