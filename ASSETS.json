@@ -1,0 +1,187 @@
+{
+  "$comment": "Every binary asset needs an entry. See drsamonline/gate-kit's assets gate.",
+  "assets": [
+    {
+      "path": "assets/readme/card.svg",
+      "source": "own",
+      "licence": "own",
+      "author": "Dr Sohil Momin",
+      "note": "an icon, screenshot or card this project ships"
+    },
+    {
+      "path": "docs/play/fonts/DMMono-400.woff2",
+      "source": "own",
+      "licence": "own",
+      "author": "Dr Sohil Momin",
+      "note": "an icon, screenshot or card this project ships"
+    },
+    {
+      "path": "docs/play/fonts/DMMono-500.woff2",
+      "source": "own",
+      "licence": "own",
+      "author": "Dr Sohil Momin",
+      "note": "an icon, screenshot or card this project ships"
+    },
+    {
+      "path": "docs/play/fonts/DMSans-var.woff2",
+      "source": "own",
+      "licence": "own",
+      "author": "Dr Sohil Momin",
+      "note": "an icon, screenshot or card this project ships"
+    },
+    {
+      "path": "docs/play/fonts/Manrope-var.woff2",
+      "source": "own",
+      "licence": "own",
+      "author": "Dr Sohil Momin",
+      "note": "an icon, screenshot or card this project ships"
+    },
+    {
+      "path": "docs/play/icons/icon-192.png",
+      "source": "own",
+      "licence": "own",
+      "author": "Dr Sohil Momin",
+      "note": "an icon, screenshot or card this project ships"
+    },
+    {
+      "path": "docs/play/icons/icon-512.png",
+      "source": "own",
+      "licence": "own",
+      "author": "Dr Sohil Momin",
+      "note": "an icon, screenshot or card this project ships"
+    },
+    {
+      "path": "docs/play/icons/icon-maskable-512.png",
+      "source": "own",
+      "licence": "own",
+      "author": "Dr Sohil Momin",
+      "note": "an icon, screenshot or card this project ships"
+    },
+    {
+      "path": "docs/play/icons/icon-maskable.svg",
+      "source": "own",
+      "licence": "own",
+      "author": "Dr Sohil Momin",
+      "note": "an icon, screenshot or card this project ships"
+    },
+    {
+      "path": "docs/play/icons/icon.svg",
+      "source": "own",
+      "licence": "own",
+      "author": "Dr Sohil Momin",
+      "note": "an icon, screenshot or card this project ships"
+    },
+    {
+      "path": "docs/play/icons/splash-1170x2532.png",
+      "source": "own",
+      "licence": "own",
+      "author": "Dr Sohil Momin",
+      "note": "an icon, screenshot or card this project ships"
+    },
+    {
+      "path": "docs/play/icons/splash-1179x2556.png",
+      "source": "own",
+      "licence": "own",
+      "author": "Dr Sohil Momin",
+      "note": "an icon, screenshot or card this project ships"
+    },
+    {
+      "path": "docs/play/icons/splash-1290x2796.png",
+      "source": "own",
+      "licence": "own",
+      "author": "Dr Sohil Momin",
+      "note": "an icon, screenshot or card this project ships"
+    },
+    {
+      "path": "docs/play/icons/splash-1536x2048.png",
+      "source": "own",
+      "licence": "own",
+      "author": "Dr Sohil Momin",
+      "note": "an icon, screenshot or card this project ships"
+    },
+    {
+      "path": "docs/play/icons/splash-750x1334.png",
+      "source": "own",
+      "licence": "own",
+      "author": "Dr Sohil Momin",
+      "note": "an icon, screenshot or card this project ships"
+    },
+    {
+      "path": "docs/play/icons/splash-828x1792.png",
+      "source": "own",
+      "licence": "own",
+      "author": "Dr Sohil Momin",
+      "note": "an icon, screenshot or card this project ships"
+    },
+    {
+      "path": "docs/screens/inbox.png",
+      "source": "own",
+      "licence": "own",
+      "author": "Dr Sohil Momin",
+      "note": "an icon, screenshot or card this project ships"
+    },
+    {
+      "path": "docs/screens/ledger.png",
+      "source": "own",
+      "licence": "own",
+      "author": "Dr Sohil Momin",
+      "note": "an icon, screenshot or card this project ships"
+    },
+    {
+      "path": "docs/screens/mobile.png",
+      "source": "own",
+      "licence": "own",
+      "author": "Dr Sohil Momin",
+      "note": "an icon, screenshot or card this project ships"
+    },
+    {
+      "path": "docs/screens/search.png",
+      "source": "own",
+      "licence": "own",
+      "author": "Dr Sohil Momin",
+      "note": "an icon, screenshot or card this project ships"
+    },
+    {
+      "path": "docs/screens/settings.png",
+      "source": "own",
+      "licence": "own",
+      "author": "Dr Sohil Momin",
+      "note": "an icon, screenshot or card this project ships"
+    },
+    {
+      "path": "docs/screens/story.png",
+      "source": "own",
+      "licence": "own",
+      "author": "Dr Sohil Momin",
+      "note": "an icon, screenshot or card this project ships"
+    },
+    {
+      "path": "docs/screens/today.png",
+      "source": "own",
+      "licence": "own",
+      "author": "Dr Sohil Momin",
+      "note": "an icon, screenshot or card this project ships"
+    },
+    {
+      "path": "docs/screenshot-landing.png",
+      "source": "own",
+      "licence": "own",
+      "author": "Dr Sohil Momin",
+      "note": "an icon, screenshot or card this project ships"
+    },
+    {
+      "path": "docs/screenshot-mobile.png",
+      "source": "own",
+      "licence": "own",
+      "author": "Dr Sohil Momin",
+      "note": "an icon, screenshot or card this project ships"
+    },
+    {
+      "path": "docs/screenshot.png",
+      "source": "own",
+      "licence": "own",
+      "author": "Dr Sohil Momin",
+      "note": "an icon, screenshot or card this project ships"
+    }
+  ]
+}
