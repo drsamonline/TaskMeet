@@ -1,0 +1,4 @@
+{
+  "$comment": "The suite is `tests/test.mjs` and it prints its own total. The fleet's default runner is `node test-node.js`, which this repository does not have and does not need: GATE.json names the real one instead of adding a wrapper that only calls it.",
+  "runner": "node tests/test.mjs"
+}
