@@ -11,7 +11,7 @@
  */
 'use strict';
 
-const CACHE = 'taskmeet-v33';
+const CACHE = 'taskmeet-v34';
 const SHELL = 'index.html';
 
 const ASSETS = [
@@ -22,6 +22,13 @@ const ASSETS = [
   'icons/icon.svg',
   'icons/icon-192.png',
   'icons/icon-512.png',
+  // the splash screens the manifest and the page name; they were not in the shell
+  'icons/splash-750x1334.png',
+  'icons/splash-828x1792.png',
+  'icons/splash-1170x2532.png',
+  'icons/splash-1179x2556.png',
+  'icons/splash-1290x2796.png',
+  'icons/splash-1536x2048.png',
   'css/fonts.css',
   'css/tailwind.css',
   'css/theme.css',
